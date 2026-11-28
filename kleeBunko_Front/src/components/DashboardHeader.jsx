@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import logo from '../assets/logo_kleeBunko.png';
 import { logoutUser } from '../pages/api/auth';
+import { getNotifications, markNotificationsAsRead } from '../pages/api/readers';
 
 const NAV_READER = [
   { to: '/dashboard',            label: 'Inicio' },
@@ -21,12 +22,24 @@ const LockIcon = ({ size = 12 }) => (
   </svg>
 );
 
+const BellIcon = ({ size = 20 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+    <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+  </svg>
+);
+
 const DashboardHeader = ({ mode, onSearch, onFilter, searchValue = '', hasActiveFilters = false, activeFilterCount = 0, onNavClick }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [isNotifOpen, setIsNotifOpen] = useState(false); // Estado de notificaciones
+  
   const [user, setUser] = useState({ nombre: '', email: '', username: '' });
   const [search, setSearch] = useState(searchValue);
-
+  
+  const [notifications, setNotifications] = useState([]);
+  
   const dropdownRef = useRef(null);
+  const notifRef = useRef(null); // Ref para cerrar al hacer clic fuera
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -35,22 +48,45 @@ const DashboardHeader = ({ mode, onSearch, onFilter, searchValue = '', hasActive
   const canRead   = isDual || userRole === 'reader';
   const canCreate = isDual || userRole === 'creator';
 
+  const unreadCount = notifications.filter(n => !n.is_read).length;
+
   useEffect(() => {
     const storedUser = localStorage.getItem('user');
     if (storedUser) setUser(JSON.parse(storedUser));
+    
+    // Cargar notificaciones al iniciar
+    fetchNotifs();
   }, []);
+
+  const fetchNotifs = async () => {
+    try {
+      const data = await getNotifications();
+      setNotifications(data);
+    } catch (e) {
+      console.error(e);
+    }
+  };
 
   useEffect(() => { setSearch(searchValue); }, [searchValue]);
 
+  // Cerrar menús al hacer clic fuera
   useEffect(() => {
     const fn = (e) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-        setIsDropdownOpen(false);
-      }
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) setIsDropdownOpen(false);
+      if (notifRef.current && !notifRef.current.contains(e.target)) setIsNotifOpen(false);
     };
     document.addEventListener('mousedown', fn);
     return () => document.removeEventListener('mousedown', fn);
   }, []);
+
+  const handleOpenNotifs = async () => {
+    setIsNotifOpen(!isNotifOpen);
+    // Si abrimos y hay no leídas, las marcamos como leídas
+    if (!isNotifOpen && unreadCount > 0) {
+      setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
+      try { await markNotificationsAsRead(); } catch (e) { console.error(e); }
+    }
+  };
 
   const handleLogout = async () => {
     const token = localStorage.getItem('token');
@@ -193,6 +229,47 @@ const DashboardHeader = ({ mode, onSearch, onFilter, searchValue = '', hasActive
           </button>
         </form>
       )}
+
+      {/* ================= NOTIFICACIONES ================= */}
+      <div className="header-notifications" ref={notifRef}>
+        <button className="notif-btn" onClick={handleOpenNotifs}>
+          <BellIcon />
+          <span className={`notif-dot ${unreadCount > 0 ? 'blinking-red' : 'solid-green'}`} />
+        </button>
+
+        {isNotifOpen && (
+          <div className="notif-dropdown">
+            <div className="notif-dropdown-header">
+              <h3>Notificaciones</h3>
+            </div>
+            <div className="notif-list">
+              {notifications.length === 0 ? (
+                <div className="notif-empty">No tienes notificaciones.</div>
+              ) : (
+                notifications.map(n => (
+                  <div key={n.id} className={`notif-item ${!n.is_read ? 'unread' : ''}`}>
+                    <div className="notif-icon">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                        <line x1="12" y1="9" x2="12" y2="13"></line>
+                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                      </svg>
+                    </div>
+                    <div className="notif-content">
+                      <p className="notif-reason">{n.reason}</p>
+                      <span className="notif-date">
+                        {new Date(n.created_at).toLocaleDateString('es-ES', {
+                          day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+      </div>
 
       <div className="header-profile" onClick={() => setIsDropdownOpen(!isDropdownOpen)}>
         {user.avatar_url ? (

@@ -241,13 +241,28 @@ export const login = async (req, res) => {
     // === NUEVO: leer rol real desde profiles ===
     const { data: profile, error: profileFetchError } = await supabaseAdmin
       .from('profiles')
-      .select('role, nombre, username, email, klee_coins, avatar_url')
+      .select('role, nombre, username, email, klee_coins, avatar_url, blocked_until')
       .eq('id', authData.user.id)
       .maybeSingle();
 
     if (profileFetchError) {
       console.error('Error leyendo profile:', profileFetchError);
       return res.status(500).json({ error: 'Error interno del servidor' });
+    }
+
+    if (profileFetchError) {
+      console.error('Error leyendo profile:', profileFetchError);
+      return res.status(500).json({ error: 'Error interno del servidor' });
+    }
+
+    // === VALIDAR SI ESTÁ BLOQUEADO ===
+    const now = new Date();
+    const blockStart = profile?.block_starts_at ? new Date(profile.block_starts_at) : null;
+    const blockEnd = profile?.blocked_until ? new Date(profile.blocked_until) : null;
+    
+     if (blockStart && blockEnd && now >= blockStart && now <= blockEnd) {
+      const until = blockEnd.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+      return res.status(403).json({ error: `Tu cuenta está bloqueada hasta el ${until}. Motivo: ${profile.block_reason || 'No especificado'}` });
     }
 
     const userRole =

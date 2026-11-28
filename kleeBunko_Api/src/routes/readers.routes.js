@@ -12,7 +12,9 @@ import {
   saveGameSlot,
   finishNovel,
   deleteGameSlot,
-  reportNovel
+  reportNovel,
+  getNotifications,
+  markNotificationsAsRead
 } from '../controllers/readers.controller.js';
 
 const router = Router();
@@ -36,5 +38,9 @@ router.post('/delete-slot', deleteGameSlot)
 router.get('/novels/:novelId', getNovelDetails);
 router.get('/novels/:novelId/read', getNovelForReading);
 router.post('/report', reportNovel)
+
+// Notificaciones
+router.get('/notifications', getNotifications);
+router.put('/notifications/read', markNotificationsAsRead);
 
 export default router;

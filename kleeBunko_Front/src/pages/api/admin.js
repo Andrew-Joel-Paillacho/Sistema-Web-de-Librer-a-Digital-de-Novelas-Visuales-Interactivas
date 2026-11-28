@@ -17,7 +17,7 @@ const handle = async (res) => {
 export const getAdminMe = async () =>
   handle(await fetch(`${API_URL}/admin/me`, { headers: authHeaders() }));
 
-export const updateMasterProfile = async (payload) =>
+export const updateAdminProfile = async (payload) =>
   handle(await fetch(`${API_URL}/admin/me`, {
     method: 'PUT',
     headers: authHeaders(),
@@ -75,3 +75,30 @@ export const getReviewQueue = async () =>
 
 export const getAdminActivity = async () =>
   handle(await fetch(`${API_URL}/admin/activity`, { headers: authHeaders() }));
+
+export const listUsers = async (params = {}) => {
+  const qs = new URLSearchParams(params).toString();
+  return handle(await fetch(`${API_URL}/admin/users?${qs}`, { headers: authHeaders() }));
+};
+
+export const blockUser = async (id, duration) =>
+  handle(await fetch(`${API_URL}/admin/users/${id}/block`, {
+    method: 'PATCH',
+    headers: authHeaders(),
+    body: JSON.stringify({ duration }),
+  }));
+
+export const changeAdminPassword = async (payload) =>
+  handle(await fetch(`${API_URL}/admin/me/password`, {
+    method: 'PUT',
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  }));
+
+  export const notifyUser = async (payload) =>
+  handle(await fetch(`${API_URL}/admin/notify`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  }));
+  

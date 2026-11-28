@@ -8,7 +8,10 @@ import {
   updateAdmin, 
   blockAdmin, 
   deleteAdmin,
-  updateMasterProfile, 
+  updateAdminProfile, 
+  changeAdminPassword,
+  listUsers,
+  blockUser,
   getReports, 
   getReviewQueue, 
   sendToReview, 
@@ -19,14 +22,15 @@ import AdminCatalog from './AdminCatalog';
 import '../../styles/Admin.css';
 
 const MENU_ITEMS = [
-  { id: 'dashboard', label: 'Dashboard', roles: ['master', 'administrator'] },
-  { id: 'create-admin', label: 'Crear administrador', roles: ['master'] },
-  { id: 'admins', label: 'Administradores', roles: ['master'] },
-  { id: 'activity', label: 'Actividad administrativa', roles: ['master'] },
-  { id: 'review', label: 'Cola de revisión', roles: ['master', 'administrator'] },
-  { id: 'catalog', label: 'Catálogo', roles: ['master', 'administrator'] },
-  { id: 'reports', label: 'Reportes', roles: ['master', 'administrator'] },
-  { id: 'info', label: 'Info', roles: ['master'] },
+  { id: 'dashboard',     label: 'Dashboard',              roles: ['master', 'administrator'] },
+  { id: 'create-admin',  label: 'Crear administrador',    roles: ['master'] },
+  { id: 'admins',        label: 'Administradores',        roles: ['master'] },
+  { id: 'users',         label: 'Usuarios',               roles: ['master', 'administrator'] },
+  { id: 'activity',      label: 'Actividad administrativa', roles: ['master'] },
+  { id: 'review',        label: 'Cola de revisión',       roles: ['master', 'administrator'] },
+  { id: 'catalog',       label: 'Catálogo',               roles: ['master', 'administrator'] },
+  { id: 'reports',       label: 'Reportes',               roles: ['master', 'administrator'] },
+  { id: 'info',          label: 'Info',                   roles: ['master', 'administrator'] },
 ];
 
 const AdminDashboard = () => {
@@ -36,11 +40,25 @@ const AdminDashboard = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('dashboard');
 
+  const [adminTarget, setAdminTarget] = useState(null);
+  const [fakeReportModal, setFakeReportModal] = useState(null);
+
   // Estados Admin
   const [admins, setAdmins] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+
+  // Users
+  const [users, setUsers] = useState([]);
+  const [usersSearch, setUsersSearch] = useState('');
+  const [usersRole, setUsersRole] = useState('');
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [blockUserModal, setBlockUserModal] = useState(null);
+
+  // Password change
+  const [changePassword, setChangePassword] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({currentPassword: '', newPassword: '', confirmNewPassword: '',});
 
   // Estados Reportes y Cola (¡AQUÍ ESTABAN LOS QUE FALTABAN!)
   const [reports, setReports] = useState([]);
@@ -59,6 +77,10 @@ const AdminDashboard = () => {
   const [createForm, setCreateForm] = useState({ full_name: '', username: '', email: '', password: '', confirmPassword: '' });
   const [editForm, setEditForm] = useState({ id: '', full_name: '', username: '', email: '' });
   const [infoForm, setInfoForm] = useState({ full_name: '', username: '', email: '' });
+
+  // notificar
+  const [actionModal, setActionModal] = useState(null); // { reportId, actionType, targetUser, maxDays }
+  const [actionReason, setActionReason] = useState('');
 
   const isMaster = user.role === 'master';
 
@@ -92,7 +114,19 @@ const AdminDashboard = () => {
     if (activeTab === 'activity' && isMaster) {
       fetchActivity();
     }
+    if (activeTab === 'users') {
+      fetchUsers();
+    }
   }, [activeTab, isMaster]);
+
+  const fetchUsers = async () => {
+    try {
+      setLoadingUsers(true);
+      const res = await listUsers({ q: usersSearch, role: usersRole });
+      setUsers(res.users || []);
+    } catch (err) { setError(err.message); }
+    finally { setLoadingUsers(false); }
+  };
 
   const fetchAdmins = async () => {
     try {
@@ -158,6 +192,40 @@ const AdminDashboard = () => {
     } catch (err) { alert(err.message); }
   };
 
+  const openReportedContent = (report) => {
+    if (!report?.novels?.id) {
+      setFakeReportModal(report);
+      return;
+    }
+    
+    setActiveTab('catalog');
+    setAdminTarget({
+      novelId: report.novels.id,
+      reviewId: report.review_id || null,
+      textPosition: report.text_position || null,
+      reportReason: report.reason, 
+      reporterId: report.reporter?.id,
+      reportId: report.id // <-- AGREGADO AQUÍ
+    });
+  };
+
+  const handleActionSubmit = async (duration = null) => {
+    if (!actionReason.trim()) return alert('Debes escribir un motivo.');
+    try {
+      await resolveReportAction(actionModal.reportId, {
+        actionType: actionModal.actionType,
+        targetUserId: actionModal.targetUser.id,
+        reason: actionReason,
+        duration
+      });
+      alert('Acción aplicada con éxito.');
+      setActionModal(null);
+      setActionReason('');
+      setActionMenuOpen(null);
+      fetchReviews();
+    } catch (err) { alert(err.message); }
+  };
+
   // --- ACCIONES DE FORMULARIOS ---
   const handleCreateAdmin = async (e) => {
     e.preventDefault();
@@ -209,11 +277,31 @@ const AdminDashboard = () => {
     setError(''); setSuccess('');
     try {
       setLoading(true);
-      const res = await updateMasterProfile(infoForm);
-      const updatedUser = { ...user, nombre: res.admin.full_name, username: res.admin.username, email: res.admin.email };
+
+      // 1) actualizar info
+      const res = await updateAdminProfile(infoForm);
+      const updatedUser = {
+        ...user,
+        nombre: res.admin.full_name,
+        username: res.admin.username,
+        email: res.admin.email,
+      };
       localStorage.setItem('user', JSON.stringify(updatedUser));
       setUser(updatedUser);
-      setSuccess('Tu perfil ha sido actualizado correctamente.');
+
+      // 2) contraseña si se marcó el checkbox
+      if (changePassword) {
+        await changeAdminPassword({
+          currentPassword: passwordForm.currentPassword,
+          newPassword: passwordForm.newPassword,
+          confirmNewPassword: passwordForm.confirmNewPassword,
+        });
+        setPasswordForm({ currentPassword: '', newPassword: '', confirmNewPassword: '' });
+        setChangePassword(false);
+        setSuccess('Perfil y contraseña actualizados correctamente.');
+      } else {
+        setSuccess('Perfil actualizado correctamente.');
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -246,58 +334,136 @@ const AdminDashboard = () => {
   };
 
   // Componente de la tarjeta de reporte
-  const ReportCard = ({ report, isQueue }) => {
+  const ReportCard = ({ report, isQueue, actionTaken }) => {
     const badge = getReportBadge(report);
-    const date = new Date(report.created_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
-  
+    const date = new Date(report.created_at).toLocaleDateString('es-ES', {
+      day: 'numeric', month: 'short', year: 'numeric',
+    });
+
+    const isResolved = actionTaken && actionTaken !== 'en_revision';
+
     return (
       <div className="report-card">
         <span className={`report-badge ${badge.className}`}>{badge.text}</span>
-        
-        <div className="report-card-left">
-          <div className="report-cover" style={{ backgroundImage: report.novels?.cover_url ? `url(${report.novels.cover_url})` : 'none' }}>
+
+        {/* NUEVO: Portada y Título a la par */}
+        <div className="report-card-top">
+          <div
+            className="report-cover"
+            style={{
+              backgroundImage: report.novels?.cover_url
+                ? `url(${report.novels.cover_url})`
+                : 'none',
+            }}
+          >
             {!report.novels?.cover_url && <span>Sin Portada</span>}
+          </div>
+
+          <div className="report-info-top">
+            <h3 className="report-novel-title">
+              {report.novels?.title || 'Novela Desconocida'}
+            </h3>
+            <p className="report-id-line">
+              ID novela: <code>{report.novels?.id || 'N/A'}</code>
+            </p>
+            <p className="report-date">Reportado el {date}</p>
           </div>
         </div>
 
-        <div className="report-card-right">
-          <h3 className="report-novel-title">{report.novels?.title || 'Novela Desconocida'}</h3>
-          <p className="report-date">Reportado el {date}</p>
-          
-          <div className="report-footer-row">
-            <div className="report-reason-box">
-              <span className="report-reason-label">Motivo:</span>
-              <p className="report-reason-text">{report.reason}</p>
-            </div>
+        {/* Datos de quién reporta / quién es reportado */}
+        <div className="report-users-grid">
+          <div className="report-user-box">
+            <span className="report-user-role">Reporta</span>
+            <span className="report-user-name">
+              {report.reporter?.nombre || 'Desconocido'}
+            </span>
+            <span className="report-user-meta">
+              @{report.reporter?.username || '—'}
+            </span>
+            <code className="report-user-id">
+              ID: {report.reporter?.id || '—'}
+            </code>
+          </div>
 
-            <div className="report-action-container">
-              {!isQueue ? (
-                <button className="btn-round-action btn-review" onClick={() => handleReviewClick(report.id)}>
-                  Revisar
+          <div className="report-user-box">
+            <span className="report-user-role">Reportado</span>
+            <span className="report-user-name">
+              {report.reported?.nombre || 'Desconocido'}
+            </span>
+            <span className="report-user-meta">
+              @{report.reported?.username || '—'}
+            </span>
+            <code className="report-user-id">
+              ID: {report.reported?.id || '—'}
+            </code>
+          </div>
+        </div>
+
+        {/* Motivo y botones */}
+        <div className="report-footer-row">
+          <div className="report-reason-box">
+            <span className="report-reason-label">Motivo:</span>
+            <p className="report-reason-text">{report.reason}</p>
+          </div>
+
+          <div className="report-action-container">
+            {!isQueue ? (
+              <button className="btn-round-action btn-review" onClick={() => handleReviewClick(report.id)}>
+                Revisar
+              </button>
+            ) : isResolved ? (
+              <span className="status-resolved" style={{ color: '#2ed573', fontWeight: 'bold' }}>
+                Acción tomada: {actionTaken}
+              </span>
+            ) : (
+              <div className="action-dropdown-wrapper" style={{ display: 'flex', gap: '10px' }}>
+                <button className="btn-round-action btn-view" onClick={() => openReportedContent(report)}>
+                  Ver
                 </button>
-              ) : (
-                <div className="action-dropdown-wrapper">
+
+                <div style={{ position: 'relative' }}>
                   <button className="btn-round-action btn-actions" onClick={() => setActionMenuOpen(actionMenuOpen === report.id ? null : report.id)}>
                     Acciones
                   </button>
-                  
+
                   {actionMenuOpen === report.id && (
                     <div className="action-menu">
-                      <button onClick={() => handleResolve(report.id, 'notify')}>Notificar</button>
-                      <button onClick={() => { setBlockModalOpen(report.id); setActionMenuOpen(null); }}>
-                        Bloquear
+                      {/* Si hay Creador y Reportero, damos a elegir */}
+                      <div style={{ padding: '8px 12px', fontSize: '0.7rem', color: '#9aa3af', fontWeight: 'bold' }}>
+                        ¿A quién actuar?
+                      </div>
+                      <button onClick={() => setActionModal({ reportId: report.id, actionType: 'notify', targetUser: report.reported, reportData: report })}>
+                        Notificar Creador
                       </button>
+                      <button onClick={() => setActionModal({ reportId: report.id, actionType: 'notify', targetUser: report.reporter, reportData: report })}>
+                        Notificar Reportero
+                      </button>
+                      <button onClick={() => setActionModal({ reportId: report.id, actionType: 'block', targetUser: report.reported, reportData: report })} style={{ color: '#ff8394' }}>
+                        Bloquear Creador
+                      </button>
+                      <button onClick={() => setActionModal({ reportId: report.id, actionType: 'block', targetUser: report.reporter, reportData: report })} style={{ color: '#ff8394' }}>
+                        Bloquear Reportero
+                      </button>
+                      
+                      {/* Solo si es una reseña */}
+                      {report.review_id && (
+                        <>
+                          <div style={{ height: '1px', background: '#374151', margin: '4px 0' }} />
+                          <button onClick={() => setActionModal({ reportId: report.id, actionType: 'delete_review', targetUser: report.reported, reportData: report })} style={{ color: '#F1C40F' }}>
+                            Eliminar Reseña y Notificar
+                          </button>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
     );
   };
-
   return (
     <div className="admin-container">
       {/* ================= HEADER ================= */}
@@ -536,7 +702,7 @@ const AdminDashboard = () => {
               ) : (
                 <div className="admin-reports-grid">
                   {reviewQueue.map(item => (
-                    <ReportCard key={item.id} report={item.reports} isQueue={true} />
+                    <ReportCard key={item.id} report={item.reports} isQueue={true} actionTaken={item.accion_tomada} />
                   ))}
                 </div>
               )}
@@ -545,7 +711,10 @@ const AdminDashboard = () => {
 
           {/* --- TAB: CATÁLOGO --- */}
           {activeTab === 'catalog' && (
-            <AdminCatalog />
+            <AdminCatalog 
+              adminTarget={adminTarget} 
+              clearTarget={() => setAdminTarget(null)} 
+            />
           )}
 
           {/* --- TAB: REPORTES --- */}
@@ -567,28 +736,184 @@ const AdminDashboard = () => {
           )}
 
           {/* --- TAB: INFO --- */}
-          {activeTab === 'info' && isMaster && (
+          {activeTab === 'info' && (
             <div className="admin-tab-content">
               <h2 className="admin-tab-title">Mi Información</h2>
-              <p className="admin-tab-sub">Actualiza tus datos de acceso. Si cambias el correo, deberás usarlo en tu próximo inicio de sesión.</p>
-              
+              <p className="admin-tab-sub">
+                Actualiza tus datos de acceso. Si cambias el correo, deberás usarlo en tu próximo inicio de sesión.
+              </p>
+
               <form className="admin-form-card" onSubmit={handleUpdateInfo}>
                 <div className="admin-form-group">
                   <label>Nombre completo</label>
-                  <input type="text" value={infoForm.full_name} onChange={e => setInfoForm({...infoForm, full_name: e.target.value})} required />
+                  <input
+                    type="text" value={infoForm.full_name}
+                    onChange={(e) => setInfoForm({ ...infoForm, full_name: e.target.value })}
+                    required
+                  />
                 </div>
                 <div className="admin-form-group">
                   <label>Nombre de usuario</label>
-                  <input type="text" value={infoForm.username} onChange={e => setInfoForm({...infoForm, username: e.target.value})} required />
+                  <input
+                    type="text" value={infoForm.username}
+                    onChange={(e) => setInfoForm({ ...infoForm, username: e.target.value })}
+                    required
+                  />
                 </div>
                 <div className="admin-form-group">
                   <label>Correo electrónico</label>
-                  <input type="email" value={infoForm.email} onChange={e => setInfoForm({...infoForm, email: e.target.value})} required />
+                  <input
+                    type="email" value={infoForm.email}
+                    onChange={(e) => setInfoForm({ ...infoForm, email: e.target.value })}
+                    required
+                  />
                 </div>
+
+                {/* Checkbox cambiar contraseña */}
+                <label className="admin-checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={changePassword}
+                    onChange={(e) => setChangePassword(e.target.checked)}
+                  />
+                  Cambiar contraseña
+                </label>
+
+                {changePassword && (
+                  <div className="admin-password-fields">
+                    <div className="admin-form-group">
+                      <label>Contraseña actual</label>
+                      <input
+                        type="password" value={passwordForm.currentPassword}
+                        onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+                        required={changePassword}
+                      />
+                    </div>
+                    <div className="admin-form-group">
+                      <label>Nueva contraseña</label>
+                      <input
+                        type="password" value={passwordForm.newPassword}
+                        onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                        minLength={6} required={changePassword}
+                      />
+                    </div>
+                    <div className="admin-form-group">
+                      <label>Confirmar nueva contraseña</label>
+                      <input
+                        type="password" value={passwordForm.confirmNewPassword}
+                        onChange={(e) => setPasswordForm({ ...passwordForm, confirmNewPassword: e.target.value })}
+                        minLength={6} required={changePassword}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <button type="submit" className="admin-btn-primary" disabled={loading}>
                   {loading ? 'Guardando...' : 'Guardar cambios'}
                 </button>
               </form>
+            </div>
+          )}
+
+          {activeTab === 'users' && (
+            <div className="admin-tab-content">
+              <h2 className="admin-tab-title">Usuarios</h2>
+              <p className="admin-tab-sub">Creadores y lectores de KleeBunko.</p>
+
+              <div className="admin-filters-row">
+                <input
+                  type="text"
+                  placeholder="Buscar por nombre, usuario o correo..."
+                  value={usersSearch}
+                  onChange={(e) => setUsersSearch(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && fetchUsers()}
+                  className="admin-search-input"
+                />
+                <select
+                  value={usersRole}
+                  onChange={(e) => { setUsersRole(e.target.value); }}
+                  className="admin-select"
+                >
+                  <option value="">Todos los roles</option>
+                  <option value="reader">Lector</option>
+                  <option value="creator">Creador</option>
+                  <option value="dual">Dual</option>
+                </select>
+                <button onClick={fetchUsers} className="admin-btn-primary" disabled={loadingUsers}>
+                  {loadingUsers ? 'Buscando...' : 'Buscar'}
+                </button>
+              </div>
+
+              {loadingUsers ? (
+                <p className="admin-empty">Cargando usuarios...</p>
+              ) : users.length === 0 ? (
+                <div className="admin-placeholder"><p>No hay usuarios que coincidan.</p></div>
+              ) : (
+                <div className="admin-table-container">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Avatar</th>
+                        <th>Nombre</th>
+                        <th>Usuario</th>
+                        <th>Correo</th>
+                        <th>Rol</th>
+                        <th>Klee Coins</th>
+                        <th>Estado</th>
+                        <th>Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {users.map((u) => (
+                        <tr key={u.id} className={u.is_blocked ? 'row-blocked' : ''}>
+                          <td>
+                            <div className="admin-user-avatar">
+                              {u.avatar_url ? (
+                                <img src={u.avatar_url} alt={u.username} />
+                              ) : (
+                                <span>{(u.nombre || '?').substring(0, 2).toUpperCase()}</span>
+                              )}
+                            </div>
+                          </td>
+                          <td>{u.nombre}</td>
+                          <td>@{u.username}</td>
+                          <td>{u.email}</td>
+                          <td>
+                            <span className={`role-chip role-${u.role}`}>
+                              {u.role === 'reader' ? 'Lector' : u.role === 'creator' ? 'Creador' : 'Dual'}
+                            </span>
+                          </td>
+                          <td>{u.klee_coins ?? 0}</td>
+                          <td>
+                            <span className={`status-chip ${u.is_blocked ? 'status-blocked' : 'status-active'}`}>
+                              {u.is_blocked ? 'Bloqueado' : 'Activo'}
+                            </span>
+                          </td>
+                          <td>
+                            {u.is_blocked ? (
+                              <button
+                                onClick={async () => {
+                                  await blockUser(u.id, null);
+                                  fetchUsers();
+                                }}
+                              >
+                                Desbloquear
+                              </button>
+                            ) : (
+                              <button
+                                className="danger"
+                                onClick={() => setBlockUserModal(u)}
+                              >
+                                Bloquear
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
 
@@ -644,6 +969,141 @@ const AdminDashboard = () => {
           </div>
         </div>
       )}
+
+      {blockUserModal && (
+        <div className="admin-modal-overlay" onClick={() => setBlockUserModal(null)}>
+          <div className="admin-modal" onClick={(e) => e.stopPropagation()}>
+            <h3 className="admin-modal-title">
+              Bloquear a @{blockUserModal.username}
+            </h3>
+            <p className="admin-tab-sub" style={{ marginBottom: '20px' }}>
+              Selecciona la duración del bloqueo.
+            </p>
+
+            <div className="block-options-grid">
+              {[
+                ['1_week', '1 Semana'], ['2_weeks', '2 Semanas'], ['1_month', '1 Mes'],
+                ['3_months', '3 Meses'], ['6_months', '6 Meses'],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  onClick={async () => {
+                    await blockUser(blockUserModal.id, value);
+                    setBlockUserModal(null);
+                    fetchUsers();
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+              <button
+                className="btn-danger"
+                onClick={async () => {
+                  await blockUser(blockUserModal.id, 'permanent');
+                  setBlockUserModal(null);
+                  fetchUsers();
+                }}
+              >
+                Definitivo
+              </button>
+            </div>
+
+            <div className="admin-modal-actions" style={{ marginTop: '24px' }}>
+              <button className="admin-btn-secondary" onClick={() => setBlockUserModal(null)}>
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE REPORTE FALSO */}
+      {fakeReportModal && (
+        <div className="admin-modal-overlay" onClick={() => setFakeReportModal(null)}>
+          <div className="admin-modal" onClick={(e) => e.stopPropagation()}>
+            <h3 className="admin-modal-title">Reporte sin Novela Asociada</h3>
+            <p className="admin-tab-sub">Este reporte no apunta a una novela existente o válida.</p>
+            
+            <div style={{ background: '#1f2937', padding: '16px', borderRadius: '8px', marginBottom: '20px' }}>
+              <p><strong>Reportado por:</strong> {fakeReportModal.reporter?.nombre} (@{fakeReportModal.reporter?.username})</p>
+              <p style={{ marginTop: '8px' }}><strong>Motivo:</strong> {fakeReportModal.reason}</p>
+            </div>
+
+            <div className="admin-modal-actions">
+              <button className="admin-btn-secondary" onClick={() => setFakeReportModal(null)}>Cerrar</button>
+              <button 
+                className="admin-btn-primary" 
+                onClick={async () => {
+                  try {
+                    const { notifyUser } = await import('../api/admin');
+                    await notifyUser({
+                      userId: fakeReportModal.reporter?.id,
+                      reason: `Advertencia por reporte falso: ${fakeReportModal.reason}`,
+                      type: 'report'
+                    });
+                    alert('Notificación enviada al usuario.');
+                    setFakeReportModal(null);
+                  } catch (e) { alert(e.message); }
+                }}
+              >
+                Notificar al Reportero
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {actionModal && (
+        <div className="admin-modal-overlay" onClick={() => setActionModal(null)}>
+          <div className="admin-modal" onClick={(e) => e.stopPropagation()}>
+            <h3 className="admin-modal-title">
+              {actionModal.actionType === 'block' ? 'Bloquear Usuario' : 
+              actionModal.actionType === 'delete_review' ? 'Eliminar Reseña' : 'Notificar Usuario'}
+            </h3>
+            <p className="admin-tab-sub">
+              Acción dirigida a: <strong>@{actionModal.targetUser?.username || 'Desconocido'}</strong>
+            </p>
+            <p style={{ color: '#ff8394', fontSize: '0.8rem', marginBottom: '16px' }}>
+              * Si es bloqueo, iniciará en 3 días automáticamente.
+            </p>
+
+            <div className="admin-form-group">
+              <label>Motivo de la acción (Obligatorio)</label>
+              <textarea 
+                value={actionReason} 
+                onChange={e => setActionReason(e.target.value)}
+                rows={3}
+                style={{ padding: '10px', borderRadius: '8px', background: 'var(--color_principal_cuatro)', color: '#fff', border: '1px solid #374151', width: '100%' }}
+                placeholder="Escribe el motivo que verá el usuario..."
+              />
+            </div>
+
+            {actionModal.actionType === 'block' && (
+              <div style={{ marginTop: '16px' }}>
+                <p style={{ fontSize: '0.85rem', marginBottom: '8px', color: '#9aa3af' }}>Duración del bloqueo:</p>
+                <div className="block-options-grid">
+                  <button onClick={() => handleActionSubmit('1_week')}>1 Semana</button>
+                  <button onClick={() => handleActionSubmit('2_weeks')}>2 Semanas</button>
+                  <button onClick={() => handleActionSubmit('1_month')}>1 Mes</button>
+                  <button onClick={() => handleActionSubmit('3_months')}>3 Meses</button>
+                  <button onClick={() => handleActionSubmit('6_months')}>6 Meses</button>
+                  <button className="btn-danger" onClick={() => handleActionSubmit('permanent')}>Definitivo</button>
+                </div>
+              </div>
+            )}
+
+            {actionModal.actionType !== 'block' && (
+              <div className="admin-modal-actions" style={{ marginTop: '20px' }}>
+                <button className="admin-btn-secondary" onClick={() => setActionModal(null)}>Cancelar</button>
+                <button className="admin-btn-primary" onClick={() => handleActionSubmit()}>
+                  Confirmar Acción
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
     </div>
   );
 };

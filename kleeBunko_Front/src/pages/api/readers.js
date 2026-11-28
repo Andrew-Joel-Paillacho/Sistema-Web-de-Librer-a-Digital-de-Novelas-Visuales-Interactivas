@@ -155,3 +155,23 @@ export const reportNovel = async (payload) => {
   }
   return res.json();
 };
+
+export const getNotifications = async () => {
+  const token = localStorage.getItem('token');
+  const res = await fetch(`${API_URL}/readers/notifications`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (!res.ok) throw new Error('Error al obtener notificaciones');
+  return res.json();
+};
+
+export const markNotificationsAsRead = async () => {
+  const token = localStorage.getItem('token');
+  const res = await fetch(`${API_URL}/readers/notifications/read`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (!res.ok) throw new Error('Error al actualizar notificaciones');
+  return res.json();
+};
+

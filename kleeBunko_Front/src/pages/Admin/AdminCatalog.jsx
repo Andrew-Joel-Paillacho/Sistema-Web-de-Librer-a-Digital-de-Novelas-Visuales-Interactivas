@@ -4,15 +4,33 @@ import FilterPanel from '../../components/FilterPanel';
 import { getLibrary } from '../api/readers';
 import { GENRES, SORT_OPTIONS, genreLabel } from '../../utils/genres';
 import AdminNovelDetail from './AdminNovelDetail';
+import AdminVisualNovelReader from './AdminVisualNovelReader';
 import '../../styles/Library.css';
 
-const AdminCatalog = () => {
+// 1. Recibimos las props
+const AdminCatalog = ({ adminTarget, clearTarget }) => {
   const [params, setParams] = useSearchParams();
   const [data, setData] = useState({ novels: [], total: 0, page: 1, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [filterOpen, setFilterOpen] = useState(false);
 
+  // Vistas: 'catalog' | 'details' | 'reader'
+  const [viewMode, setViewMode] = useState('catalog');
   const [selectedNovelId, setSelectedNovelId] = useState(null);
+  const [highlightReviewId, setHighlightReviewId] = useState(null);
+  const [initialPosition, setInitialPosition] = useState(null);
+
+  // Efecto para recibir redirecciones desde el Dashboard (Reportes)
+  useEffect(() => {
+    if (adminTarget) {
+      setSelectedNovelId(adminTarget.novelId);
+      setHighlightReviewId(adminTarget.reviewId);
+      setInitialPosition(adminTarget.textPosition);
+      // Si es un texto reportado, vamos directo al lector. Si es reseña, a los detalles.
+      setViewMode(adminTarget.textPosition ? 'reader' : 'details');
+      clearTarget();
+    }
+  }, [adminTarget, clearTarget]);
 
   const genre = params.get('genre') || '';
   const sort = params.get('sort') || 'name';
@@ -21,6 +39,7 @@ const AdminCatalog = () => {
   const page = parseInt(params.get('page') || '1', 10);
 
   useEffect(() => {
+    if (viewMode !== 'catalog') return;
     let cancelled = false;
     setLoading(true);
     (async () => {
@@ -28,14 +47,13 @@ const AdminCatalog = () => {
         const res = await getLibrary({ genre, sort, q, date, page });
         if (!cancelled) setData(res);
       } catch (e) {
-        console.error(e);
         if (!cancelled) setData({ novels: [], total: 0, page: 1, totalPages: 1 });
       } finally {
         if (!cancelled) setLoading(false);
       }
     })();
     return () => { cancelled = true; };
-  }, [genre, sort, q, date, page]);
+  }, [genre, sort, q, date, page, viewMode]);
 
   const updateParam = (key, value) => {
     const next = new URLSearchParams(params);
@@ -63,11 +81,37 @@ const AdminCatalog = () => {
   start = Math.max(1, end - maxBtns + 1);
   for (let i = start; i <= end; i++) pageNumbers.push(i);
 
-  if (selectedNovelId) {
+  if (viewMode === 'reader') {
     return (
-      <AdminNovelDetail 
-        novelId={selectedNovelId} 
-        onBack={() => setSelectedNovelId(null)} 
+      <AdminVisualNovelReader
+        novelId={selectedNovelId}
+        initialPosition={initialPosition}
+        reportReason={adminTarget?.reportReason}
+        onBack={() => {
+          setViewMode('details');
+          setInitialPosition(null);
+        }}
+      />
+    );
+  }
+
+  if (viewMode === 'details') {
+    return (
+      <AdminNovelDetail
+        novelId={selectedNovelId}
+        highlightReviewId={highlightReviewId}
+        reportReason={adminTarget?.reportReason}
+        reportId={adminTarget?.reportId}
+        onBack={() => {
+          setViewMode('catalog');
+          setHighlightReviewId(null);
+          setInitialPosition(null);
+          setSelectedNovelId(null);
+        }}
+        onRead={(pos) => {
+          setInitialPosition(pos);
+          setViewMode('reader');
+        }}
       />
     );
   }
@@ -80,7 +124,6 @@ const AdminCatalog = () => {
         </div>
         
         <div className="library-controls" style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-          {/* Buscador adaptado al tema del admin */}
           <div style={{ position: 'relative' }}>
             <input
               type="text"
@@ -139,12 +182,11 @@ const AdminCatalog = () => {
         <>
           <div className="library-cards-grid">
             {data.novels.map((n) => (
-              /* TARJETA PERSONALIZADA: Hacemos clic para cambiar el estado */
               <div 
                 key={n.id} 
                 className="story-card-v" 
                 style={{ cursor: 'pointer', transition: 'transform 0.2s' }} 
-                onClick={() => setSelectedNovelId(n.id)} 
+                onClick={() => {setSelectedNovelId(n.id); setViewMode('details')}} 
               >
                 <div className="story-card-cover" style={{ backgroundImage: n.cover_url ? `url(${n.cover_url})` : 'none' }}>
                   {!n.cover_url && <span className="story-card-cover-empty">Sin portada</span>}

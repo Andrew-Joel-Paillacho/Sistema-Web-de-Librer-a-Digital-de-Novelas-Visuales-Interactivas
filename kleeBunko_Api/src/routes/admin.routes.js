@@ -1,7 +1,10 @@
 import { Router } from 'express';
 import {
   getAdminMe,
-  updateMasterProfile,
+  updateAdminProfile,
+  changeAdminPassword,
+  listUsers,
+  blockUser,
   listAdmins,
   createAdmin,
   updateAdmin,
@@ -10,8 +13,9 @@ import {
   getReports,
   sendToReviewQueue,
   getReviewQueue,
-  resolveReport,
-  getAdminActivity
+  resolveAction,
+  getAdminActivity,
+  notifyUser
 } from '../controllers/admin.controller.js';
 import { verifyToken, requireAdmin, requireMaster } from '../middlewares/auth.middleware.js';
 
@@ -21,9 +25,16 @@ const router = Router();
 router.get('/me', verifyToken, requireAdmin, getAdminMe);
 
 // Solo el master puede actualizar su propio perfil
-router.put('/me', verifyToken, requireMaster, updateMasterProfile);
+router.put('/me', verifyToken, requireMaster, updateAdminProfile);
 
-// Listar admins (master + administrator pueden ver, para que el common vea el panel)
+// Cambio de contraseña: cualquier admin
+router.put('/me/password', verifyToken, requireAdmin, changeAdminPassword);
+
+// Usuarios (creadores / lectores)
+router.get('/users', verifyToken, requireAdmin, listUsers);
+router.patch('/users/:id/block', verifyToken, requireAdmin, blockUser);
+
+// Listar admins 
 router.get('/admins', verifyToken, requireAdmin, listAdmins);
 
 // CRUD solo para el master
@@ -36,7 +47,8 @@ router.delete('/admins/:id', verifyToken, requireMaster, deleteAdmin);
 router.get('/reports', verifyToken, requireAdmin, getReports);
 router.get('/reviews', verifyToken, requireAdmin, getReviewQueue);
 router.put('/reports/:id/review', verifyToken, requireAdmin, sendToReviewQueue);
-router.post('/reports/:id/resolve', verifyToken, requireAdmin, resolveReport);
+router.post('/reports/:id/resolve', verifyToken, requireAdmin, resolveAction);
 router.get('/activity', verifyToken, requireMaster, getAdminActivity);
+router.post('/notify', verifyToken, requireAdmin, notifyUser);
 
 export default router;

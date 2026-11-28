@@ -446,6 +446,7 @@ export const getNovelDetails = async (req, res) => {
       synopsis: novel.synopsis,
       views: novel.views || 0,
       rating,
+      creator_id: novel.creator_id,
       characters,
       clovers,
       savedProgress,
@@ -509,6 +510,7 @@ export const getNovelForReading = async (req, res) => {
     res.json({
       id: novel.id, title: novel.title, cover_url: novel.cover_url,
       genre: novel.genre, synopsis: novel.synopsis, isOwner, characters, clovers,
+      creator_id: novel.creator_id, 
       savesData // <-- Enviamos los guardados al frontend
     });
   } catch (e) {
@@ -683,6 +685,42 @@ export const reportNovel = async (req, res) => {
     res.status(201).json({ ok: true, message: 'Reporte enviado con éxito' });
   } catch (e) {
     console.error('reportNovel catch:', e);
+    res.status(500).json({ error: e.message });
+  }
+};
+
+// OBTENER NOTIFICACIONES
+export const getNotifications = async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    const { data, error } = await supabaseAdmin
+      .from('notifications')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+
+    if (error) throw error;
+    res.json(data || []);
+  } catch (e) {
+    console.error('getNotifications', e);
+    res.status(500).json({ error: e.message });
+  }
+};
+
+// MARCAR COMO LEÍDAS
+export const markNotificationsAsRead = async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    const { error } = await supabaseAdmin
+      .from('notifications')
+      .update({ is_read: true })
+      .eq('user_id', userId)
+      .eq('is_read', false);
+
+    if (error) throw error;
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('markNotificationsAsRead', e);
     res.status(500).json({ error: e.message });
   }
 };

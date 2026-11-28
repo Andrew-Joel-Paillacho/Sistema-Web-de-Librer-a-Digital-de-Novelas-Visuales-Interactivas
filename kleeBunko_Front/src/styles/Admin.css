@@ -113,11 +113,10 @@
 /* MAIN CONTENT */
 .admin-main-content {
   flex: 1;
-  padding: 40px;
   overflow-y: auto;
 }
 .admin-tab-content {
-  max-width: 1000px;
+  padding: 24px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -293,10 +292,10 @@
   gap: 20px;
   margin-top: 10px;
 }
-
 .report-card {
   position: relative;
   display: flex;
+  flex-direction: column;
   gap: 16px;
   background: linear-gradient(145deg, #161D27 0%, #0D1118 100%);
   border: 1px solid #1f2937;
@@ -306,13 +305,11 @@
   transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
   overflow: hidden;
 }
-
 .report-card:hover {
   transform: translateY(-4px);
   border-color: rgba(64, 224, 208, 0.3);
   box-shadow: 0 8px 30px rgba(64, 224, 208, 0.05);
 }
-
 /* Efecto de luz superior sutil */
 .report-card::before {
   content: '';
@@ -321,7 +318,6 @@
   height: 1px;
   background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
 }
-
 /* Insignia de tipo de reporte */
 .report-badge {
   position: absolute;
@@ -334,19 +330,26 @@
   text-transform: uppercase;
   letter-spacing: 0.5px;
   backdrop-filter: blur(4px);
+  z-index: 2;
 }
 .badge-novel { background: rgba(64, 224, 208, 0.15); color: #40E0D0; border: 1px solid rgba(64, 224, 208, 0.3); }
 .badge-text { background: rgba(241, 196, 15, 0.15); color: #F1C40F; border: 1px solid rgba(241, 196, 15, 0.3); }
 .badge-review { background: rgba(215, 38, 61, 0.15); color: #D7263D; border: 1px solid rgba(215, 38, 61, 0.3); }
 
+/* Parte superior: Portada + Título */
+.report-card-top {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
 
 .report-card-left {
   flex-shrink: 0;
 }
+
 .report-cover {
-  width: 70px;
-  height: 100px;
-  border-radius: 8px;
+  width: 120px;
+  aspect-ratio: 16 / 9;
   background-color: var(--color_principal_cuatro);
   background-size: cover;
   background-position: center;
@@ -354,9 +357,17 @@
   align-items: center;
   justify-content: center;
   color: #475569;
-  font-size: 0.6rem;
-  border: 1px solid rgba(255,255,255,0.05);
+  font-size: 0.65rem;
+  text-align: center;
   box-shadow: 0 4px 10px var(--color_principal_cuatro);
+  flex-shrink: 0;
+}
+.report-info-top {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  padding-top: 4px;
 }
 .report-card-right {
   flex: 1;
@@ -367,27 +378,20 @@
   font-size: 1.05rem;
   font-weight: 700;
   color: var(--color_principal_uno);
-  margin: 0 0 4px;
+  margin: 0;
   line-height: 1.2;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  padding-right: 65px;
-}
-.report-date {
-  font-size: 0.75rem;
-  color: #9aa3af;
-  margin: 0 0 12px;
-  padding-right: 65px;
+  padding-right: 75px; 
 }
 .report-reason-box {
   flex: 1;
   background: var(--color_principal_cuatro);
   border-radius: 8px;
   padding: 10px 12px;
-  margin-top: 0;
   border-left: 3px solid var(--color_principal_dos);
 }
 .report-reason-label {
@@ -412,13 +416,88 @@
   overflow: hidden;
 }
 
+/* Tarjeta de reporte – datos extra */
+.admin-reports-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+  gap: 20px;
+  margin-top: 10px;
+}
+.report-user-box {
+  background: var(--color_principal_cuatro);
+  border: 1px solid #263041;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.report-user-role { font-size: .7rem; text-transform: uppercase; color: var(--color_principal_tres); letter-spacing: .05em; font-weight: 700; }
+.report-user-name { font-weight: 600; color: var(--color_principal_uno); }
+.report-user-meta { font-size: .8rem; color: #9aa3af; }
+.report-user-id   { font-size: .7rem; color: #6b7280; }
+
+.report-id-line { font-size: .75rem; color: #9aa3af; margin: 0; }
+.report-id-line code { background: #1f2937; color: var(--color_principal_tres); padding: 2px 6px; border-radius: 4px; }
+.report-date { font-size: 0.75rem; color: #9aa3af; margin: 0; }
+
+/* Sección de Usuarios (Fondo Oscuro) */
+.report-users-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  width: 100%;
+}
+
+/* Filtros usuarios */
+.admin-filters-row {
+  display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap;
+}
+.admin-search-input, .admin-select {
+  padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: .9rem;
+}
+.admin-search-input { flex: 1; min-width: 220px; }
+
+/* Avatar usuario */
+.admin-user-avatar {
+  width: 36px; height: 36px; border-radius: 50%;
+  background: #e5e7eb; display: flex; align-items: center; justify-content: center;
+  overflow: hidden; font-weight: 600; color: #374151; font-size: .8rem;
+}
+.admin-user-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+/* Checkbox contraseña */
+.admin-checkbox-row {
+  display: flex; align-items: center; gap: 8px;
+  margin: 12px 0; font-weight: 500; cursor: pointer;
+}
+.admin-password-fields {
+  border-left: 3px solid #6366f1;
+  padding-left: 16px;
+  margin: 12px 0 16px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+
+/* Botón Ver */
+.btn-view {
+  background: rgba(64, 224, 208, 0.1);
+  color: var(--color_principal_tres);
+  border: 2px solid var(--color_principal_tres);
+}
+.btn-view:hover {
+  background: var(--color_principal_tres);
+  color: var(--color_principal_cuatro);
+  transform: scale(1.05);
+}
+
 /* ================= ACCIONES DE REPORTES ================= */
 .report-footer-row {
   display: flex;
   align-items: stretch;
   justify-content: space-between;
   gap: 12px;
-  margin-top: auto;
+  width: 100%;
+  margin-top: 4px;
 }
 .report-action-container {
   display: flex;
@@ -559,7 +638,64 @@
 /* ================= DETALLE DE NOVELA (ADMIN) ================= */
 .admin-novel-detail-container {
   width: 100%;
-  max-width: 100% !important; /* Rompe el límite de 1000px */
+  max-width: 100% !important; 
   margin: 0;
   padding: 0;
+}
+
+/* ================= RESALTADO DE RESEÑAS REPORTADAS ================= */
+.highlight-review {
+  border: 2px solid var(--color_principal_dos) !important;
+  background: rgba(215, 38, 61, 0.05) !important;
+  box-shadow: 0 0 15px rgba(215, 38, 61, 0.2);
+  transition: all 0.3s ease;
+}
+
+/* ================= VISOR DE NOVELA EN ADMIN ================= */
+.admin-vn-wrapper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #1f2937;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+}
+
+/* Forzamos al lector a usar el 100% del contenedor y no de la pantalla */
+.admin-vn-wrapper .vn-reader {
+  position: absolute !important;
+  top: 0; left: 0; right: 0; bottom: 0;
+  width: 100% !important;
+  height: 100% !important;
+  z-index: 1;
+}
+
+/* Ajustamos el header para que los botones floten arriba */
+.admin-vn-wrapper .vn-header {
+  position: absolute !important;
+  top: 0; left: 0; right: 0;
+  z-index: 100 !important;
+  padding: 20px 30px !important;
+}
+
+/* Evitamos que el contenedor de texto se salga de la caja */
+.admin-vn-wrapper .vn-text-container {
+  position: absolute !important;
+  bottom: 20px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  width: 90% !important;
+  max-width: 900px !important;
+  z-index: 100 !important;
+}
+
+/* Aseguramos que los personajes no tapen el texto */
+.admin-vn-wrapper .vn-characters {
+  z-index: 50 !important;
+}
+
+.admin-vn-wrapper .vn-scene {
+  z-index: 10 !important;
 }
