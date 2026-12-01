@@ -70,6 +70,13 @@ export const resolveReportAction = async (id, payload) =>
     body: JSON.stringify(payload),
   }));
 
+export const resolveDirectAction = async (payload) =>
+  handle(await fetch(`${API_URL}/admin/direct-action`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  }));
+
 export const getReviewQueue = async () =>
   handle(await fetch(`${API_URL}/admin/reviews`, { headers: authHeaders() }));
 

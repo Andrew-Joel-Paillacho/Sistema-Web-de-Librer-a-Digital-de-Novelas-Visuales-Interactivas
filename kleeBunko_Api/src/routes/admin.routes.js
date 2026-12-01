@@ -15,7 +15,8 @@ import {
   getReviewQueue,
   resolveAction,
   getAdminActivity,
-  notifyUser
+  notifyUser, 
+  resolveDirectAction
 } from '../controllers/admin.controller.js';
 import { verifyToken, requireAdmin, requireMaster } from '../middlewares/auth.middleware.js';
 
@@ -50,5 +51,6 @@ router.put('/reports/:id/review', verifyToken, requireAdmin, sendToReviewQueue);
 router.post('/reports/:id/resolve', verifyToken, requireAdmin, resolveAction);
 router.get('/activity', verifyToken, requireMaster, getAdminActivity);
 router.post('/notify', verifyToken, requireAdmin, notifyUser);
+router.post('/direct-action', verifyToken, requireAdmin, resolveDirectAction);
 
 export default router;

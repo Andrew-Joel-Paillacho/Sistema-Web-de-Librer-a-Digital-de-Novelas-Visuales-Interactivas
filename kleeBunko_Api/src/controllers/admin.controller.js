@@ -388,6 +388,7 @@ export const getReviewQueue = async (req, res) => {
         )
       `)
       .eq('admin_id', req.user.userId)
+      .eq('accion_tomada', 'en_revision') // <-- AGREGAR ESTO
       .order('created_at', { ascending: false });
 
     if (error) return res.status(400).json({ error: error.message });
@@ -401,8 +402,7 @@ export const getReviewQueue = async (req, res) => {
 // ---------- POST /api/admin/reports/:id/resolve ----------
 export const resolveAction = async (req, res) => {
   const { id } = req.params; // ID del reporte
-  const { actionType, targetUserId, reason, duration } = req.body; 
-  // actionType: 'notify', 'block', 'delete_review'
+  const { actionType, targetUserId, reason, duration } = req.body; // actionType: 'notify', 'block', 'delete_review'
   const admin_id = req.user.userId;
 
   if (!reason || reason.trim() === '') {
@@ -413,6 +413,10 @@ export const resolveAction = async (req, res) => {
     // 1. Obtener info del reporte
     const { data: report } = await supabaseAdmin.from('reports').select('*, novels(creator_id)').eq('id', id).single();
     if (!report) return res.status(404).json({ error: 'Reporte no encontrado' });
+
+    // OBTENER EL USERNAME DEL AFECTADO
+    const { data: targetUser } = await supabaseAdmin.from('profiles').select('username').eq('id', targetUserId).single();
+    const usernameTag = targetUser ? `(@${targetUser.username})` : '';
 
     let accionTexto = 'Notificado';
     let notifType = 'general';
@@ -436,14 +440,19 @@ export const resolveAction = async (req, res) => {
       if (updateErr) throw updateErr;
       
       const duraciones = { '1_week': '1 Semana', '2_weeks': '2 Semanas', '1_month': '1 Mes', '3_months': '3 Meses', '6_months': '6 Meses', 'permanent': 'Definitivo' };
-      accionTexto = `Bloqueado (${duraciones[duration]})`;
+      accionTexto = `Bloqueado ${usernameTag} (${duraciones[duration]})`;
       notifType = 'block';
       
-      // Si es eliminar reseña, la borramos
+    } else if (actionType === 'notify') {
+      accionTexto = `Notificado (@${targetUser.username})`;
+    } else if (actionType === 'delete_review') {
+      accionTexto = `Reseña Eliminada (@${targetUser.username})`;
     } else if (actionType === 'delete_review' && report.review_id) {
       await supabaseAdmin.from('reviews').delete().eq('id', report.review_id);
-      accionTexto = 'Reseña Eliminada';
+      accionTexto = `Reseña Eliminada ${usernameTag}`;
       notifType = 'review_deleted';
+    } else {
+      accionTexto = `Notificado ${usernameTag}`;
     }
 
     // 3. Crear Notificación
@@ -474,6 +483,7 @@ export const getAdminActivity = async (req , res) => {
       .select(`
         id,
         accion_tomada,
+        report_type, 
         created_at,
         admin_users ( full_name, email ),
         reports ( reason, novels (title) )
@@ -642,5 +652,117 @@ export const notifyUser = async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Error interno del servidor' });
+  }
+};
+
+// ---------- POST /api/admin/direct-action ----------
+export const resolveDirectAction = async (req, res) => {
+  const { 
+    actionType, targetUserId, novelId, reviewId, reason, 
+    duration, reportIds = [] 
+  } = req.body; 
+  const admin_id = req.user.userId;
+
+  if (!reason || reason.trim() === '') {
+    return res.status(400).json({ error: 'El motivo es obligatorio' });
+  }
+
+  try {
+    // Obtener username del afectado
+    const { data: targetUser } = await supabaseAdmin
+      .from('profiles')
+      .select('username')
+      .eq('id', targetUserId)
+      .single();
+    
+    const usernameTag = targetUser ? `(@${targetUser.username})` : '';
+    let accionTexto = 'Notificado';
+    let notifType = 'general';
+
+    // 1. Ejecutar la acción principal
+    if (actionType === 'block') {
+      if (duration === null) {
+        await supabaseAdmin.from('profiles').update({ 
+          blocked_until: null, 
+          block_starts_at: null, 
+          block_reason: null 
+        }).eq('id', targetUserId);
+        accionTexto = `Desbloqueado ${usernameTag}`;
+        notifType = 'unblock';
+      } else {
+        const start = new Date();
+        start.setDate(start.getDate() + 3); // 3 días de gracia
+        const end = new Date(start);
+        const days = { '1_week': 7, '2_weeks': 14, '1_month': 30, '3_months': 90, '6_months': 180, 'permanent': 36500 };
+        end.setDate(end.getDate() + (days[duration] || 7));
+
+        await supabaseAdmin.from('profiles').update({
+          block_starts_at: start.toISOString(),
+          blocked_until: end.toISOString(),
+          block_reason: reason
+        }).eq('id', targetUserId);
+
+        const duraciones = { '1_week': '1 Semana', '2_weeks': '2 Semanas', '1_month': '1 Mes', '3_months': '3 Meses', '6_months': '6 Meses', 'permanent': 'Definitivo' };
+        accionTexto = `Bloqueado ${usernameTag} (${duraciones[duration]})`;
+        notifType = 'block';
+      }
+    } 
+    else if (actionType === 'unpublish') {
+      await supabaseAdmin.from('novels').update({ status: 'draft' }).eq('id', novelId);
+      accionTexto = `Novela Despublicada ${usernameTag}`;
+      notifType = 'unpublished';
+    } 
+    else if (actionType === 'delete_review' && reviewId) {
+      await supabaseAdmin.from('reviews').delete().eq('id', reviewId);
+      accionTexto = `Reseña Eliminada ${usernameTag}`;
+      notifType = 'review_deleted';
+    } 
+    else {
+      accionTexto = `Notificado ${usernameTag}`;
+    }
+
+    // 2. Crear la notificación
+    await supabaseAdmin.from('notifications').insert({
+      user_id: targetUserId,
+      sender_id: admin_id,
+      reason: reason,
+      type: notifType,
+      novel_id: novelId || null
+    });
+
+    // 3. Resolver reportes seleccionados (si los hay)
+    if (reportIds.length > 0) {
+      await supabaseAdmin.from('reports').update({ status: 'revisado' }).in('id', reportIds);
+      
+      for (const reportId of reportIds) {
+        const { data: existing } = await supabaseAdmin.from('review_queue').select('id').eq('report_id', reportId).maybeSingle();
+        
+        if (existing) {
+          await supabaseAdmin.from('review_queue').update({ 
+            accion_tomada: accionTexto
+          }).eq('id', existing.id);
+        } else {
+          await supabaseAdmin.from('review_queue').insert({
+            report_id: reportId,
+            admin_id,
+            report_type: actionType === 'delete_review' ? 'reseña' : (actionType === 'block' ? 'directa' : 'novela'),
+            accion_tomada: accionTexto
+          });
+        }
+      }
+    } else {
+      // Si no hay reportes asociados, registramos la acción como "Acción Directa"
+      await supabaseAdmin.from('review_queue').insert({
+        admin_id,
+        report_id: null, // <-- IMPORTANTE: Asegúrate de que tu BD permita NULL en report_id
+        report_type: 'acción directa',
+        accion_tomada: accionTexto
+      });
+    }
+
+    res.json({ message: `Acción realizada: ${accionTexto}` });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: error.message });
   }
 };

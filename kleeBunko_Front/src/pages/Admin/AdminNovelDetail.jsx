@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import StarRating from '../../components/StarRating';
 import { getNovelDetails, getReviewsByNovel } from '../api/readers';
-import { notifyUser, resolveReportAction } from '../api/admin';
 import { genreLabel } from '../../utils/genres';
 import '../../styles/NovelDetails.css';
 
@@ -26,7 +25,8 @@ const ChevronDown = ({ size = 16, open }) => (
   </svg>
 );
 
-const AdminNovelDetail = ({ novelId, onBack, onRead, highlightReviewId, reportReason, reportId }) => {
+// AGREGAMOS onDirectAction a las props
+const AdminNovelDetail = ({ novelId, onBack, onRead, highlightReviewId, onDirectAction }) => {
   const [novel, setNovel] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -56,7 +56,6 @@ const AdminNovelDetail = ({ novelId, onBack, onRead, highlightReviewId, reportRe
     loadData();
   }, [novelId]);
 
-  // Efecto para hacer scroll a la reseña si venimos de un reporte
   useEffect(() => {
     if (highlightReviewId && !loading) {
       setTimeout(() => {
@@ -68,49 +67,6 @@ const AdminNovelDetail = ({ novelId, onBack, onRead, highlightReviewId, reportRe
 
   const toggleClover = (cloverId) =>
     setOpenClovers((prev) => ({ ...prev, [cloverId]: !prev[cloverId] }));
-
-  const handleNotify = async (userId, type) => {
-    let reason = reportReason || window.prompt('Motivo de la notificación:');
-    if (!reason) return;
-    
-    try {
-      if (reportId) {
-        // Si venimos de un reporte, registramos la acción
-        await resolveReportAction(reportId, {
-          actionType: 'notify',
-          targetUserId: userId,
-          reason: reason
-        });
-        alert('Acción registrada y notificación enviada.');
-      } else {
-        // Notificación directa
-        await notifyUser({ userId, reason, type, novelId: novel.id });
-        alert('Notificación enviada.');
-      }
-    } catch (e) { alert(e.message); }
-  };
-
-  const handleDeleteReview = async (reviewId, userId) => {
-    let reason = window.prompt('Motivo para eliminar esta reseña (se notificará al usuario):');
-    if (!reason) return;
-    
-    if (window.confirm('¿Seguro que deseas eliminar esta reseña permanentemente?')) {
-      try {
-        if (reportId) {
-          await resolveReportAction(reportId, {
-            actionType: 'delete_review',
-            targetUserId: userId,
-            reason: reason
-          });
-        } else {
-          // Si no viene de un reporte, forzamos el borrado directo (puedes crear un endpoint para esto si quieres)
-          await notifyUser({ userId, reason: `Tu reseña ha sido eliminada. Motivo: ${reason}`, type: 'review', novelId: novel.id });
-        }
-        alert('Reseña eliminada correctamente.');
-        loadData(); // Recargar la lista de reseñas
-      } catch (e) { alert(e.message); }
-    }
-  };
 
   return (
     <div className="admin-novel-detail-container">
@@ -143,12 +99,34 @@ const AdminNovelDetail = ({ novelId, onBack, onRead, highlightReviewId, reportRe
                     </div>
                     <span className="novel-detail-views"><EyeIcon /> {novel.views || 0} vistas</span>
                   </div>
-                  <div className="novel-detail-actions" style={{ display: 'flex', gap: '10px' }}>
+                  <div className="novel-detail-actions" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                     <button className="novel-detail-btn primary" onClick={() => onRead(null)}>
                       ▶ Ver novela
                     </button>
-                    <button className="admin-btn-secondary" onClick={() => handleNotify(novel.creator_id, 'novel')}>
+                    
+                    {/* BOTÓN NOTIFICAR CREADOR */}
+                    <button 
+                      className="admin-btn-secondary" 
+                      onClick={() => onDirectAction({
+                        actionType: 'notify',
+                        targetUser: { id: novel.creator_id, username: 'Creador' },
+                        novelId: novel.id
+                      })}
+                    >
                       Notificar Creador
+                    </button>
+
+                    {/* BOTÓN DESPUBLICAR NOVELA */}
+                    <button 
+                      className="admin-btn-secondary" 
+                      style={{ color: '#F1C40F', borderColor: '#F1C40F' }}
+                      onClick={() => onDirectAction({
+                        actionType: 'unpublish',
+                        targetUser: { id: novel.creator_id },
+                        novelId: novel.id
+                      })}
+                    >
+                      Despublicar
                     </button>
                   </div>
                 </div>
@@ -156,11 +134,13 @@ const AdminNovelDetail = ({ novelId, onBack, onRead, highlightReviewId, reportRe
             </div>
           </section>
 
+          {/* SINOPSIS */}
           <section className="novel-detail-section">
             <h2 className="novel-detail-section-title">Sinopsis</h2>
             <p className="novel-detail-synopsis">{novel.synopsis || 'Sin sinopsis disponible.'}</p>
           </section>
 
+          {/* PERSONAJES */}
           <section className="novel-detail-section">
             <h2 className="novel-detail-section-title">Personajes</h2>
             {novel.characters.length === 0 ? (
@@ -179,6 +159,7 @@ const AdminNovelDetail = ({ novelId, onBack, onRead, highlightReviewId, reportRe
             )}
           </section>
 
+          {/* TRÉBOLES Y PÉTALOS */}
           <section className="novel-detail-section">
             <h2 className="novel-detail-section-title">Tréboles</h2>
             {novel.clovers.length === 0 ? (
@@ -216,6 +197,7 @@ const AdminNovelDetail = ({ novelId, onBack, onRead, highlightReviewId, reportRe
             )}
           </section>
 
+          {/* RESEÑAS */}
           <section className="novel-detail-section novel-reviews-section">
             <h2 className="novel-detail-section-title">Reseñas de la comunidad</h2>
             <div className="reviews-list">
@@ -248,14 +230,24 @@ const AdminNovelDetail = ({ novelId, onBack, onRead, highlightReviewId, reportRe
                         <button 
                           className="admin-btn-secondary" 
                           style={{ padding: '4px 8px', fontSize: '0.7rem' }}
-                          onClick={() => handleNotify(r.user_id, 'review')}
+                          onClick={() => onDirectAction({
+                            actionType: 'notify',
+                            targetUser: { id: r.user_id, username: r.profile?.username },
+                            novelId: novel.id,
+                            reviewId: r.id
+                          })}
                         >
                           Notificar
                         </button>
                         <button 
                           className="admin-btn-secondary" 
                           style={{ padding: '4px 8px', fontSize: '0.7rem', color: '#ff8394', borderColor: '#ff8394' }}
-                          onClick={() => handleDeleteReview(r.id, r.user_id)}
+                          onClick={() => onDirectAction({
+                            actionType: 'delete_review',
+                            targetUser: { id: r.user_id, username: r.profile?.username },
+                            novelId: novel.id,
+                            reviewId: r.id
+                          })}
                         >
                           Eliminar
                         </button>

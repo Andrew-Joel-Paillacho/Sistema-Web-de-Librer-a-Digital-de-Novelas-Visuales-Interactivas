@@ -8,7 +8,7 @@ import AdminVisualNovelReader from './AdminVisualNovelReader';
 import '../../styles/Library.css';
 
 // 1. Recibimos las props
-const AdminCatalog = ({ adminTarget, clearTarget }) => {
+const AdminCatalog = ({ adminTarget, clearTarget, onDirectAction }) => {
   const [params, setParams] = useSearchParams();
   const [data, setData] = useState({ novels: [], total: 0, page: 1, totalPages: 1 });
   const [loading, setLoading] = useState(true);
@@ -100,8 +100,7 @@ const AdminCatalog = ({ adminTarget, clearTarget }) => {
       <AdminNovelDetail
         novelId={selectedNovelId}
         highlightReviewId={highlightReviewId}
-        reportReason={adminTarget?.reportReason}
-        reportId={adminTarget?.reportId}
+
         onBack={() => {
           setViewMode('catalog');
           setHighlightReviewId(null);
@@ -112,6 +111,7 @@ const AdminCatalog = ({ adminTarget, clearTarget }) => {
           setInitialPosition(pos);
           setViewMode('reader');
         }}
+        onDirectAction={onDirectAction}
       />
     );
   }

@@ -16,7 +16,8 @@ import {
   getReviewQueue, 
   sendToReview, 
   resolveReportAction,
-  getAdminActivity
+  getAdminActivity,
+  resolveDirectAction
 } from '../api/admin';
 import AdminCatalog from './AdminCatalog';
 import '../../styles/Admin.css';
@@ -82,6 +83,10 @@ const AdminDashboard = () => {
   const [actionModal, setActionModal] = useState(null); // { reportId, actionType, targetUser, maxDays }
   const [actionReason, setActionReason] = useState('');
 
+  const [relatedReports, setRelatedReports] = useState([]);
+  const [selectedReports, setSelectedReports] = useState([]);
+  const [isLoadingReports, setIsLoadingReports] = useState(false);
+  
   const isMaster = user.role === 'master';
 
   useEffect(() => {
@@ -222,7 +227,70 @@ const AdminDashboard = () => {
       setActionModal(null);
       setActionReason('');
       setActionMenuOpen(null);
-      fetchReviews();
+
+      // ESTO HACE QUE DESAPAREZCA DE LA VISTA
+      setReviewQueue(prev => prev.filter(item => item.reports.id !== actionModal.reportId));
+    } catch (err) { alert(err.message); }
+  };
+
+  const openDirectAction = async (config) => {
+    setActionModal(config);
+    setActionReason('');
+    setSelectedReports([]);
+    setRelatedReports([]);
+    setIsLoadingReports(true);
+
+    try {
+      let query = supabaseAdmin.from('reports'); // Si usas un cliente de Supabase en el front, o haz un fetch a un endpoint de reportes
+      // Como no tenemos supabase en el front, haremos un fetch rápido al backend (puedes usar getReports si te trae todos, o crear un endpoint filtrado)
+      // Para este ejemplo, filtraremos en el cliente desde los reportes que ya tenemos cargados en el estado `reports` (aunque no estén en cola, si están sin_accion aparecerán)
+      
+      // ¡MEJOR OPCIÓN! Usaremos los reportes que ya tenemos en el estado, o haremos un fetch rápido.
+      const res = await getReports(); 
+      const allReports = res.reports || [];
+      
+      // Filtrar los que correspondan a esta novela/usuario/review
+      const filtered = allReports.filter(r => {
+        if (config.novelId && r.novel_id === config.novelId) return true;
+        if (config.reviewId && r.review_id === config.reviewId) return true;
+        if (config.targetUser && (r.reporter_id === config.targetUser.id || r.creator_id === config.targetUser.id)) return true;
+        return false;
+      });
+
+      setRelatedReports(filtered);
+      // Seleccionar todos por defecto
+      setSelectedReports(filtered.map(r => r.id));
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsLoadingReports(false);
+    }
+  };
+
+  const handleDirectActionSubmit = async (duration = null) => {
+    if (!actionReason.trim()) return alert('Debes escribir un motivo.');
+    try {
+      await resolveDirectAction({
+        actionType: actionModal.actionType,
+        targetUserId: actionModal.targetUser?.id,
+        novelId: actionModal.novelId,
+        reviewId: actionModal.reviewId,
+        reason: actionReason,
+        duration,
+        reportIds: selectedReports
+      });
+      alert('Acción aplicada con éxito.');
+      setActionModal(null);
+      
+      // ACTUALIZAR LAS VISTAS PARA QUE SE REFLEJE EL CAMBIO
+      if (activeTab === 'users') fetchUsers();
+      if (activeTab === 'reports') fetchReports();
+      if (activeTab === 'review') fetchReviews();
+      if (activeTab === 'activity' || isMaster) fetchActivity(); // <-- Recarga la actividad
+      
+      if (activeTab === 'catalog') {
+        // Si estás en catálogo, puedes forzar un reload o esperar a que el usuario navegue
+      }
     } catch (err) { alert(err.message); }
   };
 
@@ -657,7 +725,8 @@ const AdminDashboard = () => {
                       <tr>
                         <th>Fecha</th>
                         <th>Administrador</th>
-                        <th>Novela Reportada</th>
+                        <th>Tipo de Reporte</th>
+                        <th>Usuario Afectado</th> {/* <-- NUEVA COLUMNA */}
                         <th>Acción Tomada</th>
                       </tr>
                     </thead>
@@ -666,6 +735,24 @@ const AdminDashboard = () => {
                         const date = new Date(act.created_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
                         const isPending = act.accion_tomada === 'en_revision';
                         
+                        // Traducir el tipo de reporte
+                        const typeText = act.report_type === 'reseña' ? 'Reseña' : 
+                                        act.report_type === 'texto' ? 'Texto' : 
+                                        act.report_type === 'acción directa' ? 'Acción Directa' : 'Novela';
+
+                        // Extraer el username del texto guardado (ej: "Bloqueado (@usuario) (1 Mes)")
+                        let affectedUser = '—';
+                        let cleanAction = act.accion_tomada;
+                        
+                        if (act.accion_tomada && act.accion_tomada.includes('(@')) {
+                          const match = act.accion_tomada.match(/\(@([^)]+)\)/);
+                          if (match) {
+                            affectedUser = `@${match[1]}`;
+                            // Limpiamos el texto de la acción para que no se repita el nombre
+                            cleanAction = act.accion_tomada.replace(`(@${match[1]})`, '').trim();
+                          }
+                        }
+
                         return (
                           <tr key={act.id}>
                             <td>{date}</td>
@@ -673,10 +760,17 @@ const AdminDashboard = () => {
                               <div style={{fontWeight: '600'}}>{act.admin_users?.full_name || 'Admin'}</div>
                               <div style={{fontSize: '0.75rem', color: '#9aa3af'}}>{act.admin_users?.email}</div>
                             </td>
-                            <td>{act.reports?.novels?.title || 'Novela eliminada'}</td>
+                            <td>
+                              <span className={`report-badge badge-${act.report_type}`} style={{position: 'static'}}>
+                                {typeText}
+                              </span>
+                            </td>
+                            <td>
+                              <strong style={{ color: 'var(--color_principal_tres)' }}>{affectedUser}</strong>
+                            </td>
                             <td>
                               <span className={`status-chip ${isPending ? 'status-pending' : 'status-resolved-chip'}`}>
-                                {isPending ? 'En revisión' : act.accion_tomada}
+                                {isPending ? 'En revisión' : cleanAction}
                               </span>
                             </td>
                           </tr>
@@ -714,6 +808,7 @@ const AdminDashboard = () => {
             <AdminCatalog 
               adminTarget={adminTarget} 
               clearTarget={() => setAdminTarget(null)} 
+              onDirectAction={openDirectAction}
             />
           )}
 
@@ -1055,16 +1150,15 @@ const AdminDashboard = () => {
 
       {actionModal && (
         <div className="admin-modal-overlay" onClick={() => setActionModal(null)}>
-          <div className="admin-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="admin-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '600px' }}>
             <h3 className="admin-modal-title">
               {actionModal.actionType === 'block' ? 'Bloquear Usuario' : 
-              actionModal.actionType === 'delete_review' ? 'Eliminar Reseña' : 'Notificar Usuario'}
+              actionModal.actionType === 'delete_review' ? 'Eliminar Reseña' :
+              actionModal.actionType === 'unpublish' ? 'Despublicar Novela' : 'Notificar Usuario'}
             </h3>
+            
             <p className="admin-tab-sub">
-              Acción dirigida a: <strong>@{actionModal.targetUser?.username || 'Desconocido'}</strong>
-            </p>
-            <p style={{ color: '#ff8394', fontSize: '0.8rem', marginBottom: '16px' }}>
-              * Si es bloqueo, iniciará en 3 días automáticamente.
+              Acción dirigida a: <strong>{actionModal.targetUser?.username ? `@${actionModal.targetUser.username}` : actionModal.novelTitle || 'Objetivo'}</strong>
             </p>
 
             <div className="admin-form-group">
@@ -1078,16 +1172,46 @@ const AdminDashboard = () => {
               />
             </div>
 
+            {/* LISTA DE REPORTES RELACIONADOS */}
+            <div style={{ marginTop: '20px' }}>
+              <p style={{ fontSize: '0.85rem', color: '#9aa3af', marginBottom: '8px' }}>Reportes asociados (selecciona cuáles resolver):</p>
+              {isLoadingReports ? (
+                <p style={{ fontSize: '0.8rem', color: '#9aa3af' }}>Buscando reportes...</p>
+              ) : relatedReports.length === 0 ? (
+                <p style={{ fontSize: '0.8rem', color: '#9aa3af', fontStyle: 'italic' }}>No hay reportes pendientes para este elemento. Se registrará como "Acción Directa".</p>
+              ) : (
+                <div style={{ background: '#1f2937', borderRadius: '8px', padding: '10px', maxHeight: '150px', overflowY: 'auto' }}>
+                  {relatedReports.map(r => (
+                    <label key={r.id} style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '8px 0', borderBottom: '1px solid #374151', cursor: 'pointer' }}>
+                      <input 
+                        type="checkbox" 
+                        checked={selectedReports.includes(r.id)} 
+                        onChange={(e) => {
+                          if (e.target.checked) setSelectedReports(prev => [...prev, r.id]);
+                          else setSelectedReports(prev => prev.filter(id => id !== r.id));
+                        }}
+                        style={{ marginTop: '4px' }}
+                      />
+                      <div style={{ flex: 1 }}>
+                        <p style={{ fontSize: '0.85rem', margin: 0, color: '#fff' }}><strong>Motivo:</strong> {r.reason}</p>
+                        <span style={{ fontSize: '0.75rem', color: '#9aa3af' }}>Reportado por: @{r.reporter?.username}</span>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {actionModal.actionType === 'block' && (
               <div style={{ marginTop: '16px' }}>
-                <p style={{ fontSize: '0.85rem', marginBottom: '8px', color: '#9aa3af' }}>Duración del bloqueo:</p>
+                <p style={{ fontSize: '0.85rem', marginBottom: '8px', color: '#9aa3af' }}>Duración del bloqueo (inicia en 3 días):</p>
                 <div className="block-options-grid">
-                  <button onClick={() => handleActionSubmit('1_week')}>1 Semana</button>
-                  <button onClick={() => handleActionSubmit('2_weeks')}>2 Semanas</button>
-                  <button onClick={() => handleActionSubmit('1_month')}>1 Mes</button>
-                  <button onClick={() => handleActionSubmit('3_months')}>3 Meses</button>
-                  <button onClick={() => handleActionSubmit('6_months')}>6 Meses</button>
-                  <button className="btn-danger" onClick={() => handleActionSubmit('permanent')}>Definitivo</button>
+                  <button onClick={() => handleDirectActionSubmit('1_week')}>1 Semana</button>
+                  <button onClick={() => handleDirectActionSubmit('2_weeks')}>2 Semanas</button>
+                  <button onClick={() => handleDirectActionSubmit('1_month')}>1 Mes</button>
+                  <button onClick={() => handleDirectActionSubmit('3_months')}>3 Meses</button>
+                  <button onClick={() => handleDirectActionSubmit('6_months')}>6 Meses</button>
+                  <button className="btn-danger" onClick={() => handleDirectActionSubmit('permanent')}>Definitivo</button>
                 </div>
               </div>
             )}
@@ -1095,7 +1219,7 @@ const AdminDashboard = () => {
             {actionModal.actionType !== 'block' && (
               <div className="admin-modal-actions" style={{ marginTop: '20px' }}>
                 <button className="admin-btn-secondary" onClick={() => setActionModal(null)}>Cancelar</button>
-                <button className="admin-btn-primary" onClick={() => handleActionSubmit()}>
+                <button className="admin-btn-primary" onClick={() => handleDirectActionSubmit()}>
                   Confirmar Acción
                 </button>
               </div>
