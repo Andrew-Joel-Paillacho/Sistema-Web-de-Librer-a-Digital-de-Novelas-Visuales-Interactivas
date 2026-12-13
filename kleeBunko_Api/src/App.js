@@ -10,8 +10,6 @@ import adminRoutes from './routes/admin.routes.js'
 dotenv.config();
 
 const app = express();
-FRONTEND_URL = process.env.FRONTEND_URL;
-URL_BACKEND = process.env.URL_BACKEND;
 
 app.use(cors({
   origin: [ 'http://localhost:5173',
