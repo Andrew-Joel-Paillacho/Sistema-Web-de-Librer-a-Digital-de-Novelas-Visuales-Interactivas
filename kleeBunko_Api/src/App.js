@@ -15,28 +15,25 @@ app.set('trust proxy', 1);
 
 const allowedOrigins = [
   'http://localhost:5173',
-  'http://localhost:3000/api',
   'https://andrew-joel-paillacho.github.io', 
-  'https://kleebunko.onrender.com',
   'https://kleebunko.netlify.app',
 ];
 
-const corsOptions = {
+app.use(cors({
   origin: function (origin, callback) {
     if (!origin) return callback(null, true);
     
-    if (allowedOrigins.indexOf(origin) !== -1) {
-      callback(null, true);
+    if (allowedOrigins.includes(origin) !== -1) {
+      callback(null, origin);
     } else {
-      console.log('Origen bloqueado por CORS:', origin);
-      callback(new Error('No permitido por CORS'));
+      callback(null, false);
     }
   },
   credentials: true,
-  optionsSuccessStatus: 200
-};
-app.use(cors(corsOptions));
-app.options('*', cors(corsOptions));
+  optionsSuccessStatus: 200 
+}));
+
+app.options('*', cors());
 
 app.use(express.json());
 
