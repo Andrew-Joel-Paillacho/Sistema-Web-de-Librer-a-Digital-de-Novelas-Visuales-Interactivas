@@ -12,7 +12,7 @@ dotenv.config();
 const app = express();
 
 app.use(cors({
-  origin: ['http://localhost:3000', 'http://localhost:5173', 'https://andrew-joel-paillacho.github.io', 'https://kleebunko.onrender.com'],
+  origin: [FRONTEND_URL, URL_BACKEND],
   credentials: true
 }));
 app.use(express.json());
@@ -28,7 +28,7 @@ app.get('/', (req, res) => {
   res.send('API de KleeBunko funcionando correctamente');
 });
 
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT;
 app.listen(PORT, () => {
   console.log(`Servidor corriendo en puerto ${PORT}`);
 });

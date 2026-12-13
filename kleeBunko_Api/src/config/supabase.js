@@ -7,7 +7,6 @@ const url = process.env.SUPABASE_URL;
 const anon = process.env.SUPABASE_ANON_KEY;
 const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-
 if (!url || !anon) {
   console.error('Error: SUPABASE_URL o SUPABASE_ANON_KEY no están definidos en .env');
 }
