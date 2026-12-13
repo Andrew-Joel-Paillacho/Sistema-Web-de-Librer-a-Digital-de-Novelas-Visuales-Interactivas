@@ -10,9 +10,16 @@ import adminRoutes from './routes/admin.routes.js'
 dotenv.config();
 
 const app = express();
+FRONTEND_URL = process.env.FRONTEND_URL;
+URL_BACKEND = process.env.URL_BACKEND;
 
 app.use(cors({
-  origin: [FRONTEND_URL, URL_BACKEND],
+  origin: [ FRONTEND_URL,
+            URL_BACKEND,
+            'https://andrew-joel-paillacho.github.io', 
+            'https://kleebunko.onrender.com',
+            'https://kleebunko.netlify.app',
+          ],
   credentials: true
 }));
 app.use(express.json());
