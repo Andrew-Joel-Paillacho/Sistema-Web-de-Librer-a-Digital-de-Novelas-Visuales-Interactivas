@@ -11,13 +11,24 @@ dotenv.config();
 
 const app = express();
 
+const allowedOrigins = [
+  'http://localhost:5173',
+  'http://localhost:3000/api',
+  'https://andrew-joel-paillacho.github.io', 
+  'https://kleebunko.onrender.com',
+  'https://kleebunko.netlify.app',
+];
+
 app.use(cors({
-  origin: [ 'http://localhost:5173',
-            'http://localhost:3000/api',
-            'https://andrew-joel-paillacho.github.io', 
-            'https://kleebunko.onrender.com',
-            'https://kleebunko.netlify.app',
-          ],
+  origin: function (origin, callback) {
+    if (!origin) return callback(null, true);
+    
+    if (allowedOrigins.indexOf(origin) !== -1) {
+      callback(null, true);
+    } else {
+      callback(new Error('No permitido por CORS'));
+    }
+  },
   credentials: true
 }));
 app.use(express.json());
