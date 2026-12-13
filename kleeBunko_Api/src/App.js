@@ -1,6 +1,8 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import cron from 'node-cron';
+import { archiveActivity, archiveResolvedReports } from './services/archive.service.js';
 import authRoutes from './routes/auth.routes.js';
 import novelRoutes from './routes/novels.routes.js';
 import readerRoutes from './routes/readers.routes.js';
@@ -20,17 +22,20 @@ const allowedOrigins = [
 ];
 
 app.use(cors({
-    origin: function (origin, callback) {
-        if (!origin || allowedOrigins.includes(origin)) {
-            callback(null, true);
-        } else {
-            callback(new Error('No permitido por CORS'));
-        }
-    },
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-    credentials: true
+  origin: function (origin, callback) {
+    if (!origin) return callback(null, true);
+    
+    if (allowedOrigins.includes(origin)) {
+      callback(null, origin);
+    } else {
+      callback(null, false);
+    }
+  },
+  credentials: true,
+  optionsSuccessStatus: 200 
 }));
+
+app.options('*', cors());
 
 app.use(express.json());
 
@@ -43,6 +48,19 @@ app.use('/api/admin', adminRoutes)
 // solo una ruta de prueba para verificar que el servidor está corriendo
 app.get('/', (req, res) => {
   res.send('API de KleeBunko funcionando correctamente');
+});
+
+// --- LÓGICA DEL CRON JOB ---
+cron.schedule('0 3 1 * *', async () => {
+  console.log('[cron] Archivando mes anterior...');
+  try {
+    const a = await archiveActivity();
+    const r = await archiveResolvedReports();
+    console.log('[cron] actividad:', a);
+    console.log('[cron] reportes:', r);
+  } catch (e) {
+    console.error('[cron] error:', e);
+  }
 });
 
 const PORT = process.env.PORT || 3000;
