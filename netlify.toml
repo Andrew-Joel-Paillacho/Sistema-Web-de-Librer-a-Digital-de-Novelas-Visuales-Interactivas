@@ -2,3 +2,9 @@
   base = "kleeBunko_Front"
   command = "npm run build"
   publish = "dist"
+
+[[redirects]]
+  from = "/api/*"
+  to = "https://kleebunko.onrender.com/api/:splat"
+  status = 200
+  force = true
