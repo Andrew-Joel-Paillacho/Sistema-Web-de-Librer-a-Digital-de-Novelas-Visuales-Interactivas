@@ -4,5 +4,5 @@ import { defineConfig } from 'vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
-  base:'/Sistema-Web-de-Librer-a-Digital-de-Novelas-Visuales-Interactivas/',
+  base: process.env.NETLIFY ? '/' : '/Sistema-Web-de-Librer-a-Digital-de-Novelas-Visuales-Interactivas/',
 })
