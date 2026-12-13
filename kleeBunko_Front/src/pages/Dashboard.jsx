@@ -171,7 +171,6 @@ const NewWeeklySection = ({ items }) => (
 
 
 /* -------- página principal -------- */
-
 const Dashboard = () => {
   const [user, setUser] = useState({ nombre: '', email: '', username: '' });
   const [home, setHome] = useState(null);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import logo from '../../assets/logo_kleeBunko.png';
 import { logoutUser } from '../api/auth';
@@ -17,7 +17,9 @@ import {
   sendToReview, 
   resolveReportAction,
   getAdminActivity,
-  resolveDirectAction
+  resolveDirectAction,
+  archiveAllData,
+  getReportsForStats
 } from '../api/admin';
 import AdminCatalog from './AdminCatalog';
 import '../../styles/Admin.css';
@@ -56,14 +58,17 @@ const AdminDashboard = () => {
   const [usersRole, setUsersRole] = useState('');
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [blockUserModal, setBlockUserModal] = useState(null);
+  const [blockUserReason, setBlockUserReason] = useState('');
 
   // Password change
   const [changePassword, setChangePassword] = useState(false);
   const [passwordForm, setPasswordForm] = useState({currentPassword: '', newPassword: '', confirmNewPassword: '',});
+  const [showPasswords, setShowPasswords] = useState({ currentPassword: false, newPassword: false, confirmNewPassword: false, createPassword: false, createConfirm: false,});
 
   // Estados Reportes y Cola (¡AQUÍ ESTABAN LOS QUE FALTABAN!)
   const [reports, setReports] = useState([]);
   const [reviewQueue, setReviewQueue] = useState([]);
+  const [statsReports, setStatsReports] = useState([]); 
   const [loadingData, setLoadingData] = useState(false);
 
   // Estados de Acciones (Menú y Modales)
@@ -107,13 +112,16 @@ const AdminDashboard = () => {
   }, []);
 
   useEffect(() => {
+    if (activeTab === 'dashboard') {
+      fetchReportsForStats();
+    }
     if ((activeTab === 'admins' || activeTab === 'dashboard') && isMaster) {
       fetchAdmins();
     }
-    if (activeTab === 'reports') {
+    if (activeTab === 'reports' || activeTab === 'dashboard') {
       fetchReports();
     }
-    if (activeTab === 'review') {
+    if (activeTab === 'review' || activeTab === 'dashboard') {
       fetchReviews();
     }
     if (activeTab === 'activity' && isMaster) {
@@ -147,6 +155,15 @@ const AdminDashboard = () => {
       const res = await getReports();
       setReports(res.reports || []);
     } catch (err) { setError(err.message); } finally { setLoadingData(false); }
+  };
+
+  const fetchReportsForStats = async () => {
+    try {
+      const res = await getReportsForStats();
+      setStatsReports(res.reports || []);
+    } catch (err) { 
+      console.error(err); 
+    }
   };
 
   const fetchReviews = async () => {
@@ -294,6 +311,10 @@ const AdminDashboard = () => {
     } catch (err) { alert(err.message); }
   };
 
+  const togglePassword = (field) => {
+    setShowPasswords(prev => ({ ...prev, [field]: !prev[field] }));
+  };
+
   // --- ACCIONES DE FORMULARIOS ---
   const handleCreateAdmin = async (e) => {
     e.preventDefault();
@@ -400,6 +421,37 @@ const AdminDashboard = () => {
     if (report.text_position) return { text: 'Texto', className: 'badge-text' };
     return { text: 'Novela', className: 'badge-novel' };
   };
+
+  // Calcular estadísticas de novelas
+  const novelStats = useMemo(() => {
+    const stats = {};
+    
+    statsReports.forEach(r => {
+      const novelId = r.novel_id;
+      if (!novelId) return;
+
+      if (!stats[novelId]) {
+        stats[novelId] = {
+          id: novelId,
+          title: r.novels?.title,
+          cover_url: r.novels?.cover_url,
+          reportsCount: 0,
+          reviewsCount: r.novels?.reviews?.[0]?.count || 0
+        };
+      }
+
+      // Sumamos 1 al contador de reportes para esta novela
+      stats[novelId].reportsCount += 1;
+    });
+
+    // Convertir a array, ordenar por total de quejas (reportes + reseñas)
+    return Object.values(stats)
+      .sort((a, b) => b.reportsCount - a.reportsCount) 
+      .slice(0, 10);
+  }, [statsReports]);
+
+  // Calcular el valor máximo para escalar las barras de la gráfica
+  const maxStatValue = Math.max(...novelStats.map(s => Math.max(s.reportsCount, s.reviewsCount)), 1);
 
   // Componente de la tarjeta de reporte
   const ReportCard = ({ report, isQueue, actionTaken }) => {
@@ -532,6 +584,53 @@ const AdminDashboard = () => {
       </div>
     );
   };
+
+  // Componente Mini Tarjeta para el Dashboard
+  const MiniReportCard = ({ report }) => {
+    const badge = getReportBadge(report);
+    return (
+      <div className="mini-report-card" onClick={() => openReportedContent(report)}>
+        <div className="mini-report-cover" style={{ backgroundImage: report.novels?.cover_url ? `url(${report.novels.cover_url})` : 'none' }}>
+          {!report.novels?.cover_url && <span>Sin Portada</span>}
+        </div>
+        <div className="mini-report-content">
+          <span className={`report-badge ${badge.className}`} style={{ position: 'static', alignSelf: 'flex-start', marginBottom: '4px' }}>
+            {badge.text}
+          </span>
+          <h4 className="mini-report-title">{report.novels?.title || 'Novela Desconocida'}</h4>
+          <p className="mini-report-user">Reportado: <strong>@{report.reported?.username || '—'}</strong></p>
+        </div>
+      </div>
+    );
+  };
+
+  const EyeButton = ({ visible, onClick }) => (
+    <button
+      type="button"
+      onClick={onClick}
+      className="admin-eye-btn"
+      tabIndex={-1}
+      aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+    >
+      {visible ? (
+        // ojo tachado
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"
+          fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+          <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+          <line x1="1" y1="1" x2="23" y2="23" />
+        </svg>
+      ) : (
+        // ojo abierto
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"
+          fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      )}
+    </button>
+  );
+
   return (
     <div className="admin-container">
       {/* ================= HEADER ================= */}
@@ -595,11 +694,9 @@ const AdminDashboard = () => {
           {/* --- TAB: DASHBOARD --- */}
           {activeTab === 'dashboard' && (
             <div className="admin-tab-content">
-              <h2 className="admin-tab-title">Dashboard</h2>
-              <p className="admin-tab-sub">Resumen general de la administración.</p>
               
-              {isMaster ? (
-                <div className="admin-stats-grid">
+              {isMaster && (
+                <div className="admin-stats-grid" style={{ marginBottom: '20px' }}>
                   <div className="admin-stat-card">
                     <span className="admin-stat-num">{admins.length}</span>
                     <span className="admin-stat-label">Administradores Totales</span>
@@ -613,11 +710,139 @@ const AdminDashboard = () => {
                     <span className="admin-stat-label">Bloqueados</span>
                   </div>
                 </div>
-              ) : (
-                <div className="admin-placeholder">
-                  <p>Bienvenido al panel de administración. Usa el menú lateral para navegar.</p>
+              )}
+
+              {/* --- GRÁFICA Y TABLA DE NOVELAS REPORTADAS --- */}
+              {statsReports.length > 0 && (
+                <div className="dashboard-section" style={{ marginTop: '20px' }}>
+                  <div className="dashboard-section-header">
+                    <h3 className="dashboard-section-title">Novelas con más infracciones</h3>
+                  </div>
+                  
+                  {/* Gráfica de Barras */}
+                  <div className="admin-chart-container">
+                    {novelStats.map(novel => (
+                      <div key={`chart-${novel.id}`} className="chart-row">
+                        <span className="chart-label" title={novel.title}>{novel.title}</span>
+                        <div className="chart-bars">
+                          {/* Barra Turquesa (Reseñas) */}
+                          <div className="chart-bar-wrapper">
+                            <div 
+                              className="chart-bar bar-turquoise" 
+                              style={{ width: `${(novel.reviewsCount / maxStatValue) * 100}%` }}
+                            ></div>
+                            <span className="chart-value">{novel.reviewsCount}</span>
+                          </div>
+                          {/* Barra Roja (Reportes) */}
+                          <div className="chart-bar-wrapper">
+                            <div 
+                              className="chart-bar bar-red" 
+                              style={{ width: `${(novel.reportsCount / maxStatValue) * 100}%` }}
+                            ></div>
+                            <span className="chart-value">{novel.reportsCount}</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Tabla Resumen Tipo Matriz */}
+                  <div className="admin-table-container" style={{ marginTop: '10px', overflowX: 'auto' }}>
+                    <table className="admin-table stat-table">
+                      <thead>
+                        <tr>
+                          <th style={{ width: '120px', minWidth: '120px' }}></th>
+                          {novelStats.map(novel => (
+                            <th key={`th-${novel.id}`} style={{ textAlign: 'center', minWidth: '120px' }}>
+                              <div className="stat-novel-header">
+                                <div 
+                                  className="stat-novel-cover" 
+                                  style={{ backgroundImage: novel.cover_url ? `url(${novel.cover_url})` : 'none' }}
+                                >
+                                  {!novel.cover_url && <span>?</span>}
+                                </div>
+                                <span className="stat-novel-title" title={novel.title}>{novel.title}</span>
+                              </div>
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td style={{ fontWeight: 'bold', color: '#9aa3af' }}>Reportes</td>
+                          {novelStats.map(novel => (
+                            <td key={`rep-${novel.id}`} style={{ textAlign: 'center', fontWeight: 'bold', color: 'var(--color_principal_dos)', fontSize: '1.2rem' }}>
+                              {novel.reportsCount}
+                            </td>
+                          ))}
+                        </tr>
+                        <tr>
+                          <td style={{ fontWeight: 'bold', color: '#9aa3af' }}>Reseñas</td>
+                          {novelStats.map(novel => (
+                            <td key={`rev-${novel.id}`} style={{ textAlign: 'center', fontWeight: 'bold', color: 'var(--color_principal_tres)', fontSize: '1.2rem' }}>
+                              {novel.reviewsCount}
+                            </td>
+                          ))}
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="dashboard-see-more" onClick={() => setActiveTab('catalog')}>
+                    Ver el catálogo
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+                  </div>
                 </div>
               )}
+
+              {/* --- COLAS DE REVISIÓN --- */}
+              <div className="dashboard-section">
+                <div className="dashboard-section-header">
+                  <h3 className="dashboard-section-title">En tu Cola de Revisión</h3>
+                </div>
+                {loadingData ? (
+                  <p className="admin-empty">Cargando cola...</p>
+                ) : reviewQueue.length === 0 ? (
+                  <div className="admin-placeholder" style={{ padding: '30px' }}><p>No tienes reportes en tu cola.</p></div>
+                ) : (
+                  <>
+                    <div className="dashboard-mini-grid">
+                      {reviewQueue.slice(0, 10).map(item => (
+                        <MiniReportCard key={item.id} report={item.reports} />
+                      ))}
+                    </div>
+                    <div className="dashboard-see-more" onClick={() => setActiveTab('review')}>
+                      Ver cola de revisión completa
+                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* --- REPORTES NUEVOS --- */}
+              <div className="dashboard-section">
+                <div className="dashboard-section-header">
+                  <h3 className="dashboard-section-title">Reportes Recientes</h3>
+                </div>
+                {loadingData ? (
+                  <p className="admin-empty">Cargando reportes...</p>
+                ) : reports.length === 0 ? (
+                  <div className="admin-placeholder" style={{ padding: '30px' }}><p>No hay reportes nuevos.</p></div>
+                ) : (
+                  <>
+                    <div className="dashboard-mini-grid">
+                      {reports.slice(0, 10).map(report => (
+                        <MiniReportCard key={report.id} report={report} />
+                      ))}
+                    </div>
+                    <div className="dashboard-see-more" onClick={() => setActiveTab('reports')}>
+                      Ver todos los reportes
+                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+                    </div>
+                  </>
+                )}
+              </div>
+
             </div>
           )}
 
@@ -642,11 +867,35 @@ const AdminDashboard = () => {
                 </div>
                 <div className="admin-form-group">
                   <label>Contraseña</label>
-                  <input type="password" value={createForm.password} onChange={e => setCreateForm({...createForm, password: e.target.value})} minLength={6} required />
+                  <div className="admin-password-wrapper">
+                    <input
+                      type={showPasswords.createPassword ? 'text' : 'password'}
+                      value={createForm.password}
+                      onChange={e => setCreateForm({...createForm, password: e.target.value})}
+                      minLength={6}
+                      required
+                    />
+                    <EyeButton
+                      visible={showPasswords.createPassword}
+                      onClick={() => togglePassword('createPassword')}
+                    />
+                  </div>
                 </div>
                 <div className="admin-form-group">
                   <label>Confirmar contraseña</label>
-                  <input type="password" value={createForm.confirmPassword} onChange={e => setCreateForm({...createForm, confirmPassword: e.target.value})} minLength={6} required />
+                  <div className="admin-password-wrapper">
+                    <input
+                      type={showPasswords.createConfirm ? 'text' : 'password'}
+                      value={createForm.confirmPassword}
+                      onChange={e => setCreateForm({...createForm, confirmPassword: e.target.value})}
+                      minLength={6}
+                      required
+                    />
+                    <EyeButton
+                      visible={showPasswords.createConfirm}
+                      onClick={() => togglePassword('createConfirm')}
+                    />
+                  </div>
                 </div>
                 <button type="submit" className="admin-btn-primary" disabled={loading}>
                   {loading ? 'Creando...' : 'Crear administrador'}
@@ -708,10 +957,136 @@ const AdminDashboard = () => {
             </div>
           )}
 
+          {/* --- TAB: USUARIOS --- */}
+          {activeTab === 'users' && (
+            <div className="admin-tab-content">
+              <h2 className="admin-tab-title">Usuarios</h2>
+              <p className="admin-tab-sub">Creadores y lectores de KleeBunko.</p>
+
+              <div className="admin-filters-row">
+                <input
+                  type="text"
+                  placeholder="Buscar por nombre, usuario o correo..."
+                  value={usersSearch}
+                  onChange={(e) => setUsersSearch(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && fetchUsers()}
+                  className="admin-search-input"
+                />
+                <select
+                  value={usersRole}
+                  onChange={(e) => { setUsersRole(e.target.value); }}
+                  className="admin-select"
+                >
+                  <option value="">Todos los roles</option>
+                  <option value="reader">Lector</option>
+                  <option value="creator">Creador</option>
+                  <option value="dual">Dual</option>
+                </select>
+                <button onClick={fetchUsers} className="admin-btn-primary" disabled={loadingUsers}>
+                  {loadingUsers ? 'Buscando...' : 'Buscar'}
+                </button>
+              </div>
+
+              {loadingUsers ? (
+                <p className="admin-empty">Cargando usuarios...</p>
+              ) : users.length === 0 ? (
+                <div className="admin-placeholder"><p>No hay usuarios que coincidan.</p></div>
+              ) : (
+                <div className="admin-table-container">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Avatar</th>
+                        <th>Nombre</th>
+                        <th>Usuario</th>
+                        <th>Correo</th>
+                        <th>Rol</th>
+                        <th>Klee Coins</th>
+                        <th>Estado</th>
+                        <th>Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {users.map((u) => (
+                        <tr key={u.id} className={u.is_blocked ? 'row-blocked' : ''}>
+                          <td>
+                            <div className="admin-user-avatar">
+                              {u.avatar_url ? (
+                                <img src={u.avatar_url} alt={u.username} />
+                              ) : (
+                                <span>{(u.nombre || '?').substring(0, 2).toUpperCase()}</span>
+                              )}
+                            </div>
+                          </td>
+                          <td>{u.nombre}</td>
+                          <td>@{u.username}</td>
+                          <td>{u.email}</td>
+                          <td>
+                            <span className={`role-chip role-${u.role}`}>
+                              {u.role === 'reader' ? 'Lector' : u.role === 'creator' ? 'Creador' : 'Dual'}
+                            </span>
+                          </td>
+                          <td>{u.klee_coins ?? 0}</td>
+                          <td>
+                            <span className={`status-chip ${u.is_blocked ? 'status-blocked' : 'status-active'}`}>
+                              {u.is_blocked ? 'Bloqueado' : 'Activo'}
+                            </span>
+                          </td>
+                          <td>
+                            {u.is_blocked ? (
+                              <button
+                                onClick={async () => {
+                                  await blockUser(u.id, null); 
+                                  fetchUsers();
+                                }}
+                              >
+                                Desbloquear
+                              </button>
+                            ) : (
+                              <button
+                                className="danger"
+                                onClick={() => setBlockUserModal(u)} 
+                              >
+                                Bloquear
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* --- TAB: ACTIVIDAD ADMINISTRATIVA (Solo Master) --- */}
           {activeTab === 'activity' && isMaster && (
             <div className="admin-tab-content">
-              <h2 className="admin-tab-title">Actividad Administrativa</h2>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                <div>
+                  <h2 className="admin-tab-title">Actividad Administrativa</h2>
+                </div>
+                <button
+                  className="admin-btn-primary"
+                  onClick={async () => {
+                    if (!confirm('Se archivará la actividad y los reportes resueltos del MES ANTERIOR en el bucket. ¿Continuar?')) return;
+                    try {
+                      const res = await archiveAllData();
+                      alert(res.message); // Mostrará el mensaje unificado del backend
+                      
+                      // Recargamos ambas vistas para que se refleje la limpieza
+                      fetchActivity();
+                      fetchReports(); 
+                    } catch (e) { 
+                      alert(e.message); 
+                    }
+                  }}
+                >
+                  Guardar y Limpiar Historial
+                </button>
+              </div>
               <p className="admin-tab-sub">Registro de todos los reportes tomados por el equipo.</p>
               
               {loadingActivity ? (
@@ -726,13 +1101,16 @@ const AdminDashboard = () => {
                         <th>Fecha</th>
                         <th>Administrador</th>
                         <th>Tipo de Reporte</th>
-                        <th>Usuario Afectado</th> {/* <-- NUEVA COLUMNA */}
+                        <th>Usuario Afectado</th>
                         <th>Acción Tomada</th>
                       </tr>
                     </thead>
                     <tbody>
                       {activityList.map(act => {
-                        const date = new Date(act.created_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+                        const dt = new Date(act.created_at);
+                        const time = dt.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                        const date = dt.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+                        
                         const isPending = act.accion_tomada === 'en_revision';
                         
                         // Traducir el tipo de reporte
@@ -755,7 +1133,10 @@ const AdminDashboard = () => {
 
                         return (
                           <tr key={act.id}>
-                            <td>{date}</td>
+                            <td>
+                              <div>{date}</div>
+                              <div style={{ fontSize: '0.75rem', color: '#9aa3af' }}>{time}</div>
+                            </td>
                             <td>
                               <div style={{fontWeight: '600'}}>{act.admin_users?.full_name || 'Admin'}</div>
                               <div style={{fontSize: '0.75rem', color: '#9aa3af'}}>{act.admin_users?.email}</div>
@@ -878,27 +1259,50 @@ const AdminDashboard = () => {
                   <div className="admin-password-fields">
                     <div className="admin-form-group">
                       <label>Contraseña actual</label>
-                      <input
-                        type="password" value={passwordForm.currentPassword}
-                        onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
-                        required={changePassword}
-                      />
+                      <div className="admin-password-wrapper">
+                        <input
+                          type={showPasswords.currentPassword ? 'text' : 'password'}
+                          value={passwordForm.currentPassword}
+                          onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+                          required={changePassword}
+                        />
+                        <EyeButton
+                          visible={showPasswords.currentPassword}
+                          onClick={() => togglePassword('currentPassword')}
+                        />
+                      </div>
                     </div>
                     <div className="admin-form-group">
                       <label>Nueva contraseña</label>
-                      <input
-                        type="password" value={passwordForm.newPassword}
-                        onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
-                        minLength={6} required={changePassword}
-                      />
+                      <div className="admin-password-wrapper">
+                        <input
+                          type={showPasswords.newPassword ? 'text' : 'password'}
+                          value={passwordForm.newPassword}
+                          onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                          minLength={6}
+                          required={changePassword}
+                        />
+                        <EyeButton
+                          visible={showPasswords.newPassword}
+                          onClick={() => togglePassword('newPassword')}
+                        />
+                      </div>
                     </div>
                     <div className="admin-form-group">
                       <label>Confirmar nueva contraseña</label>
-                      <input
-                        type="password" value={passwordForm.confirmNewPassword}
-                        onChange={(e) => setPasswordForm({ ...passwordForm, confirmNewPassword: e.target.value })}
-                        minLength={6} required={changePassword}
-                      />
+                      <div className="admin-password-wrapper">
+                        <input
+                          type={showPasswords.confirmNewPassword ? 'text' : 'password'}
+                          value={passwordForm.confirmNewPassword}
+                          onChange={(e) => setPasswordForm({ ...passwordForm, confirmNewPassword: e.target.value })}
+                          minLength={6}
+                          required={changePassword}
+                        />
+                        <EyeButton
+                          visible={showPasswords.confirmNewPassword}
+                          onClick={() => togglePassword('confirmNewPassword')}
+                        />
+                      </div>
                     </div>
                   </div>
                 )}
@@ -907,108 +1311,6 @@ const AdminDashboard = () => {
                   {loading ? 'Guardando...' : 'Guardar cambios'}
                 </button>
               </form>
-            </div>
-          )}
-
-          {activeTab === 'users' && (
-            <div className="admin-tab-content">
-              <h2 className="admin-tab-title">Usuarios</h2>
-              <p className="admin-tab-sub">Creadores y lectores de KleeBunko.</p>
-
-              <div className="admin-filters-row">
-                <input
-                  type="text"
-                  placeholder="Buscar por nombre, usuario o correo..."
-                  value={usersSearch}
-                  onChange={(e) => setUsersSearch(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && fetchUsers()}
-                  className="admin-search-input"
-                />
-                <select
-                  value={usersRole}
-                  onChange={(e) => { setUsersRole(e.target.value); }}
-                  className="admin-select"
-                >
-                  <option value="">Todos los roles</option>
-                  <option value="reader">Lector</option>
-                  <option value="creator">Creador</option>
-                  <option value="dual">Dual</option>
-                </select>
-                <button onClick={fetchUsers} className="admin-btn-primary" disabled={loadingUsers}>
-                  {loadingUsers ? 'Buscando...' : 'Buscar'}
-                </button>
-              </div>
-
-              {loadingUsers ? (
-                <p className="admin-empty">Cargando usuarios...</p>
-              ) : users.length === 0 ? (
-                <div className="admin-placeholder"><p>No hay usuarios que coincidan.</p></div>
-              ) : (
-                <div className="admin-table-container">
-                  <table className="admin-table">
-                    <thead>
-                      <tr>
-                        <th>Avatar</th>
-                        <th>Nombre</th>
-                        <th>Usuario</th>
-                        <th>Correo</th>
-                        <th>Rol</th>
-                        <th>Klee Coins</th>
-                        <th>Estado</th>
-                        <th>Acciones</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {users.map((u) => (
-                        <tr key={u.id} className={u.is_blocked ? 'row-blocked' : ''}>
-                          <td>
-                            <div className="admin-user-avatar">
-                              {u.avatar_url ? (
-                                <img src={u.avatar_url} alt={u.username} />
-                              ) : (
-                                <span>{(u.nombre || '?').substring(0, 2).toUpperCase()}</span>
-                              )}
-                            </div>
-                          </td>
-                          <td>{u.nombre}</td>
-                          <td>@{u.username}</td>
-                          <td>{u.email}</td>
-                          <td>
-                            <span className={`role-chip role-${u.role}`}>
-                              {u.role === 'reader' ? 'Lector' : u.role === 'creator' ? 'Creador' : 'Dual'}
-                            </span>
-                          </td>
-                          <td>{u.klee_coins ?? 0}</td>
-                          <td>
-                            <span className={`status-chip ${u.is_blocked ? 'status-blocked' : 'status-active'}`}>
-                              {u.is_blocked ? 'Bloqueado' : 'Activo'}
-                            </span>
-                          </td>
-                          <td>
-                            {u.is_blocked ? (
-                              <button
-                                onClick={async () => {
-                                  await blockUser(u.id, null);
-                                  fetchUsers();
-                                }}
-                              >
-                                Desbloquear
-                              </button>
-                            ) : (
-                              <button
-                                className="danger"
-                                onClick={() => setBlockUserModal(u)}
-                              >
-                                Bloquear
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
             </div>
           )}
 
@@ -1075,6 +1377,25 @@ const AdminDashboard = () => {
               Selecciona la duración del bloqueo.
             </p>
 
+            {/* NUEVO: motivo */}
+            <div className="admin-form-group" style={{ marginBottom: '16px' }}>
+              <label>Motivo del bloqueo</label>
+              <textarea
+                value={blockUserReason}
+                onChange={(e) => setBlockUserReason(e.target.value)}
+                rows={2}
+                placeholder="Ej: Lenguaje ofensivo en reseñas..."
+                style={{
+                  padding: '10px',
+                  borderRadius: '8px',
+                  background: 'var(--color_principal_cuatro)',
+                  color: '#fff',
+                  border: '1px solid #374151',
+                  width: '100%',
+                }}
+              />
+            </div>
+
             <div className="block-options-grid">
               {[
                 ['1_week', '1 Semana'], ['2_weeks', '2 Semanas'], ['1_month', '1 Mes'],
@@ -1083,7 +1404,8 @@ const AdminDashboard = () => {
                 <button
                   key={value}
                   onClick={async () => {
-                    await blockUser(blockUserModal.id, value);
+                    await blockUser(blockUserModal.id, value, blockUserReason);
+                    setBlockUserReason('');
                     setBlockUserModal(null);
                     fetchUsers();
                   }}
@@ -1094,7 +1416,8 @@ const AdminDashboard = () => {
               <button
                 className="btn-danger"
                 onClick={async () => {
-                  await blockUser(blockUserModal.id, 'permanent');
+                  await blockUser(blockUserModal.id, 'permanent', blockUserReason);
+                  setBlockUserReason('');
                   setBlockUserModal(null);
                   fetchUsers();
                 }}
@@ -1104,7 +1427,7 @@ const AdminDashboard = () => {
             </div>
 
             <div className="admin-modal-actions" style={{ marginTop: '24px' }}>
-              <button className="admin-btn-secondary" onClick={() => setBlockUserModal(null)}>
+              <button className="admin-btn-secondary" onClick={() => { setBlockUserReason(''); setBlockUserModal(null); }}>
                 Cancelar
               </button>
             </div>

@@ -88,11 +88,11 @@ export const listUsers = async (params = {}) => {
   return handle(await fetch(`${API_URL}/admin/users?${qs}`, { headers: authHeaders() }));
 };
 
-export const blockUser = async (id, duration) =>
+export const blockUser = async (id, duration, reason = '') =>
   handle(await fetch(`${API_URL}/admin/users/${id}/block`, {
     method: 'PATCH',
     headers: authHeaders(),
-    body: JSON.stringify({ duration }),
+    body: JSON.stringify({ duration, reason }),
   }));
 
 export const changeAdminPassword = async (payload) =>
@@ -108,4 +108,28 @@ export const changeAdminPassword = async (payload) =>
     headers: authHeaders(),
     body: JSON.stringify(payload),
   }));
+
+export const archiveAllData = async () => {
+  const token = localStorage.getItem('token');
+  const res = await fetch(`${API_URL}/admin/archive/all`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Error al archivar los datos');
+  return data;
+};
+
+export const getReportsForStats = async () => {
+  const token = localStorage.getItem('token');
+  const res = await fetch(`${API_URL}/admin/reports/stats`, {
+    method: 'GET',
+    headers: { 
+      Authorization: `Bearer ${token}` 
+    },
+  });
   
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Error al cargar estadísticas');
+  return data;
+};

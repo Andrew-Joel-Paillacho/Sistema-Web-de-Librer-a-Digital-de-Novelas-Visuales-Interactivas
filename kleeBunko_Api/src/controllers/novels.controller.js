@@ -284,3 +284,19 @@ export const deleteNovel = async (req, res) => {
   if (error) return res.status(500).json({ error: error.message });
   res.json({ ok: true });
 };
+
+// exportar recursos (extraer estructura, portada y story_json)
+export const exportNovel = async (req, res) => {
+  const { data } = await supabaseAdmin
+    .from('novels').select('*')
+    .eq('id', req.params.id).eq('creator_id', req.user.userId).single();
+  if (!data) return res.status(404).json({ error: 'No encontrada' });
+  res.json({
+    meta: { title: data.title, genre: data.genre, synopsis: data.synopsis },
+    structure: data.structure,
+    resources: {
+      cover: data.cover_url,
+      story_json: data.story_json_url,
+    },
+  });
+};

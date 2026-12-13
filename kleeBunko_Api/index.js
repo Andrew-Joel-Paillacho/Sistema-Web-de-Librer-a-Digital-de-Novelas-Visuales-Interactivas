@@ -1,3 +1,5 @@
+import cron from 'node-cron';
+import { archiveActivity, archiveResolvedReports } from './services/archive.service.js';
 
 const express = require('express');
 const cors = require('cors');
@@ -22,4 +24,17 @@ app.get('/api/saludo', (req, res) => {
 // Arrancar el servidor
 app.listen(PORT, () => {
   console.log(`Servidor corriendo en http://localhost:${PORT}`);
+});
+
+// Todos los días 1 a las 03:00 AM
+cron.schedule('0 3 1 * *', async () => {
+  console.log('[cron] Archivando mes anterior...');
+  try {
+    const a = await archiveActivity();
+    const r = await archiveResolvedReports();
+    console.log('[cron] actividad:', a);
+    console.log('[cron] reportes:', r);
+  } catch (e) {
+    console.error('[cron] error:', e);
+  }
 });

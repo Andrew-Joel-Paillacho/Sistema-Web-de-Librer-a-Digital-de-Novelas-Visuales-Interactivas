@@ -1,11 +1,11 @@
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
 
 // Registro
-export const registerUser = async ({ nombre, username, email, password, confirmPassword }) => {
+export const registerUser = async ({ nombre, username, email, password, confirmPassword, role }) => {
   const res = await fetch(`${API_URL}/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nombre, username, email, password, confirmPassword }),
+    body: JSON.stringify({ nombre, username, email, password, confirmPassword, role }),
   });
 
   const data = await res.json();

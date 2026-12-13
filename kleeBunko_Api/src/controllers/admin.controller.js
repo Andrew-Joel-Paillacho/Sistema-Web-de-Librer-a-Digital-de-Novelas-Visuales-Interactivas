@@ -1,4 +1,5 @@
 import { supabaseAdmin, supabaseAdminAuth, createAuthClient } from '../config/supabase.js';
+import { archiveActivity, archiveResolvedReports } from '../services/archive.service.js';
 
 // ---------- HELPERS ----------
 const validateAdminPayload = ({ full_name, username, email }) => {
@@ -587,18 +588,59 @@ export const listUsers = async (req, res) => {
 export const blockUser = async (req, res) => {
   try {
     const { id } = req.params;
-    const { duration } = req.body; // null | '1_week' | '2_weeks' | '1_month' | '3_months' | '6_months' | 'permanent'
+    const { duration, reason } = req.body; // duration: null | '1_week' | ... | 'permanent'
+    const admin_id = req.user.userId;
 
-    // Desbloquear
+    // Obtener username del afectado para el registro
+    const { data: targetUser } = await supabaseAdmin
+      .from('profiles')
+      .select('username')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (!targetUser) {
+      return res.status(404).json({ error: 'Usuario no encontrado' });
+    }
+
+    const usernameTag = `(@${targetUser.username})`;
+
+    // ---- DESBLOQUEAR ----
     if (duration === null) {
-      const { error } = await supabaseAdmin
+      const { data, error } = await supabaseAdmin
         .from('profiles')
-        .update({ blocked_until: null })
-        .eq('id', id);
+        .update({
+          blocked_until: null,
+          block_starts_at: null,
+          block_reason: null,
+        })
+        .eq('id', id)
+        .select('id, username, blocked_until')
+        .single();
+
       if (error) throw error;
+
+      // Registrar en actividad administrativa
+      const accionTexto = `Desbloqueado ${usernameTag}`;
+      await supabaseAdmin.from('review_queue').insert({
+        admin_id,
+        report_id: null,
+        report_type: 'acción directa',
+        accion_tomada: accionTexto,
+      });
+
+      // Notificación al usuario (opcional pero recomendado)
+      await supabaseAdmin.from('notifications').insert({
+        user_id: id,
+        sender_id: admin_id,
+        reason: reason || 'Tu cuenta ha sido desbloqueada.',
+        type: 'unblock',
+        novel_id: null,
+      });
+
       return res.json({ message: 'Usuario desbloqueado', blocked_until: null });
     }
 
+    // ---- BLOQUEAR ----
     const durations = {
       '1_week':    7,
       '2_weeks':   14,
@@ -610,15 +652,45 @@ export const blockUser = async (req, res) => {
     const days = durations[duration];
     if (!days) return res.status(400).json({ error: 'Duración inválida' });
 
-    const blockedUntil = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+    const start = new Date();
+    start.setDate(start.getDate() + 3); // 3 días de gracia
+
+    const blockedUntil = new Date(start.getTime() + days * 24 * 60 * 60 * 1000).toISOString();
 
     const { data, error } = await supabaseAdmin
       .from('profiles')
-      .update({ blocked_until: blockedUntil })
+      .update({
+        block_starts_at: start.toISOString(),
+        blocked_until: blockedUntil,
+        block_reason: reason || 'Infracción de las normas',
+      })
       .eq('id', id)
       .select('id, username, blocked_until')
       .single();
     if (error) throw error;
+
+    // Registrar en actividad administrativa
+    const duraciones = {
+      '1_week': '1 Semana', '2_weeks': '2 Semanas', '1_month': '1 Mes',
+      '3_months': '3 Meses', '6_months': '6 Meses', 'permanent': 'Definitivo',
+    };
+    const accionTexto = `Bloqueado ${usernameTag} (${duraciones[duration]})`;
+
+    await supabaseAdmin.from('review_queue').insert({
+      admin_id,
+      report_id: null,
+      report_type: 'acción directa',
+      accion_tomada: accionTexto,
+    });
+
+    // Notificación al usuario
+    await supabaseAdmin.from('notifications').insert({
+      user_id: id,
+      sender_id: admin_id,
+      reason: reason || `Has sido bloqueado por ${duraciones[duration]}.`,
+      type: 'block',
+      novel_id: null,
+    });
 
     res.json({ message: 'Usuario bloqueado', user: data });
   } catch (error) {
@@ -764,5 +836,85 @@ export const resolveDirectAction = async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: error.message });
+  }
+};
+
+// POST /api/admin/archive/activity  (solo master)
+export const archiveAdminActivity = async (req, res) => {
+  try {
+    const result = await archiveActivity();
+    res.json({
+      message: result.archived
+        ? `Se archivaron ${result.archived} registros en ${result.file}`
+        : 'No había actividad del mes anterior para archivar',
+      ...result,
+    });
+  } catch (err) {
+    console.error('archiveAdminActivity:', err);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// POST /api/admin/archive/reports  (solo master)
+export const archiveAdminReports = async (req, res) => {
+  try {
+    const result = await archiveResolvedReports();
+    res.json({
+      message: result.archived
+        ? `Se archivaron ${result.archived} reportes en ${result.file}`
+        : 'No había reportes resueltos del mes anterior',
+      ...result,
+    });
+  } catch (err) {
+    console.error('archiveAdminReports:', err);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// POST /api/admin/archive/all
+export const archiveAllData = async (req, res) => {
+  try {
+    // Ejecutamos ambas funciones
+    const activityResult = await archiveActivity();
+    const reportsResult = await archiveResolvedReports();
+
+    // Construimos el mensaje de respuesta
+    let message = 'Archivado completado. ';
+    message += activityResult.archived 
+      ? `Se guardaron ${activityResult.archived} registros de actividad en ${activityResult.file}. ` 
+      : 'No había actividad del mes anterior. ';
+      
+    message += reportsResult.archived 
+      ? `Se guardaron ${reportsResult.archived} reportes en ${reportsResult.file}.` 
+      : 'No había reportes resueltos del mes anterior.';
+
+    res.json({ message, activityResult, reportsResult });
+  } catch (err) {
+    console.error('archiveAllData:', err);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+export const getReportsForStats = async (req, res) => {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('reports')
+      .select(`
+        id, 
+        novel_id,
+        novels (
+          title, 
+          cover_url,
+          reviews (count)
+        )
+      `)
+      .in('status', ['sin_accion', 'en_revision']); 
+
+    if (error) return res.status(400).json({ error: error.message });
+    
+    res.json({ reports: data || [] });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Error interno del servidor' });
   }
 };
