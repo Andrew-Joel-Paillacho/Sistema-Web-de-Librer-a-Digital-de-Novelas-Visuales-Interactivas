@@ -158,16 +158,14 @@ export const createReview = async (req, res) => {
 
 export const getReviewsByNovel = async (req, res) => {
   try {
-    // Hacemos un JOIN con 'profiles' usando el user_id
     const { data, error } = await supabaseAdmin
       .from('reviews')
       .select(`
         *,
-        profile:user_id ( nombre, username )
+        profile:user_id ( username, avatar_url )
       `)
       .eq('novel_id', req.params.novelId)
       .order('created_at', { ascending: false });
-      
     if (error) throw error;
     res.json(data);
   } catch (e) {
@@ -383,50 +381,49 @@ export const getNovelDetails = async (req, res) => {
 
     const isOwner = novel.creator_id === userId;
     const isPublic = novel.visibility === 'public' && novel.status === 'published';
-    if (!isOwner && !isPublic) {
-      return res.status(404).json({ error: 'Historia no encontrada' });
-    }
+    if (!isOwner && !isPublic) return res.status(404).json({ error: 'Historia no encontrada' });
 
-    // Rating promedio
+    // Rating
     const { data: reviews } = await supabaseAdmin
-      .from('reviews')
-      .select('rating')
-      .eq('novel_id', novelId);
-
+      .from('reviews').select('rating').eq('novel_id', novelId);
     let rating = 0;
     if (reviews?.length) {
       const sum = reviews.reduce((a, r) => a + r.rating, 0);
       rating = Number((sum / reviews.length).toFixed(1));
     }
 
-    // Progreso guardado del usuario
+    // Progreso
     const { data: profile } = await supabaseAdmin
+      .from('profiles').select('continuar_leyendo').eq('id', userId).maybeSingle();
+    const savedProgress =
+      profile?.continuar_leyendo?.novel_id === novelId ? profile.continuar_leyendo : null;
+
+    // 👇 NUEVO: datos públicos del creador
+    const { data: creator } = await supabaseAdmin
       .from('profiles')
-      .select('continuar_leyendo')
-      .eq('id', userId)
+      .select('id, username, avatar_url, role, mis_guardados')
+      .eq('id', novel.creator_id)
       .maybeSingle();
 
-    let savedProgress = null;
-    if (profile?.continuar_leyendo?.novel_id === novelId) {
-      savedProgress = profile.continuar_leyendo;
-    }
+    const creatorPublic = creator
+      ? {
+          id: creator.id,
+          username: creator.username || 'Usuario',
+          avatar_url: creator.avatar_url || null,
+          role: creator.role || 'reader',
+          profile_cover_url: creator.mis_guardados?.profile_cover_url || null,
+        }
+      : null;
 
     const structure = novel.structure || {};
-
-    // Personajes (solo mood neutral)
     const characters = (structure.characters || []).map((c) => {
       const moods = Array.isArray(c.moods) ? c.moods : [];
       const neutral =
         moods.find((m) => ['neutro', 'neutral'].includes((m.name || '').toLowerCase())) ||
         moods[0];
-      return {
-        id: c.id,
-        name: c.name || 'Personaje',
-        image_url: neutral?.imageUrl || null,
-      };
+      return { id: c.id, name: c.name || 'Personaje', image_url: neutral?.imageUrl || null };
     });
 
-    // Tréboles + pétalos
     const clovers = (structure.clovers || []).map((c) => ({
       id: c.id,
       title: c.title || 'Sin título',
@@ -447,6 +444,7 @@ export const getNovelDetails = async (req, res) => {
       views: novel.views || 0,
       rating,
       creator_id: novel.creator_id,
+      creator: creatorPublic, // 👈 NUEVO
       characters,
       clovers,
       savedProgress,
@@ -721,6 +719,159 @@ export const markNotificationsAsRead = async (req, res) => {
     res.json({ ok: true });
   } catch (e) {
     console.error('markNotificationsAsRead', e);
+    res.status(500).json({ error: e.message });
+  }
+};
+
+// Perfil público 
+export const getPublicProfile = async (req, res) => {
+  try {
+    const currentUserId = req.user.userId;
+    const { username } = req.params;
+
+    // Buscar perfil por username o por id (para "mi perfil")
+    let query = supabaseAdmin
+      .from('profiles')
+      .select('id, username, avatar_url, role, mis_listas, mis_guardados')
+      .limit(1);
+
+    if (username === 'me') {
+      query = query.eq('id', currentUserId);
+    } else {
+      query = query.eq('username', username);
+    }
+
+    const { data: profile, error } = await query.maybeSingle();
+    if (error) throw error;
+    if (!profile) return res.status(404).json({ error: 'Perfil no encontrado' });
+
+    const isMe = profile.id === currentUserId;
+    const role = profile.role || 'reader';
+
+    const response = {
+      id: profile.id,
+      username: profile.username || 'Usuario',
+      avatar_url: profile.avatar_url || null,
+      profile_cover_url: profile.mis_guardados?.profile_cover_url || null,
+      role,
+      isMe,
+    };
+
+    // ---- Escenas guardadas (solo si es lector/dual o es mi propio perfil) ----
+    if (role === 'reader' || role === 'dual') {
+      const saves = profile.mis_listas?.saves || {};
+      const flatSaves = [];
+      for (const [page, slots] of Object.entries(saves)) {
+        for (const [slot, data] of Object.entries(slots || {})) {
+          if (data && data.novel_id) {
+            flatSaves.push({
+              page,
+              slot,
+              novel_id: data.novel_id,
+              title: data.title,
+              cover_url: data.cover_url,
+              clover_title: data.clover_title,
+              petal_title: data.petal_title,
+              progress_percent: data.progress_percent,
+              updated_at: data.updated_at,
+            });
+          }
+        }
+      }
+      flatSaves.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
+      response.saves = flatSaves;
+    }
+
+    // ---- Historial (novelas terminadas) ----
+    const completadas = profile.mis_listas?.completadas || [];
+    if (completadas.length > 0) {
+      const { data: novels } = await supabaseAdmin
+        .from('novels')
+        .select('id, title, cover_url, genre')
+        .in('id', completadas);
+      // Mantener el orden de completadas
+      const map = new Map((novels || []).map((n) => [n.id, n]));
+      response.historial = completadas.map((id) => map.get(id)).filter(Boolean);
+    } else {
+      response.historial = [];
+    }
+
+    // ---- Publicaciones (solo creador/dual) ----
+    if (role === 'creator' || role === 'dual') {
+      const { data: novels } = await supabaseAdmin
+        .from('novels')
+        .select('id, title, cover_url, genre, views, created_at')
+        .eq('creator_id', profile.id)
+        .eq('visibility', 'public')
+        .eq('status', 'published')
+        .order('created_at', { ascending: false });
+      response.publications = novels || [];
+    }
+
+    res.json(response);
+  } catch (e) {
+    console.error('getPublicProfile', e);
+    res.status(500).json({ error: e.message });
+  }
+};
+
+// Actualizar portada o avatar 
+export const updateProfileMedia = async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    const { type, url } = req.body; // 'cover' o 'avatar'
+
+    if (!['cover', 'avatar'].includes(type)) {
+      return res.status(400).json({ error: 'Tipo inválido.' });
+    }
+    if (!url) return res.status(400).json({ error: 'Falta la URL.' });
+
+    // 1. Obtener perfil actual
+    const { data: profile, error: fetchErr } = await supabaseAdmin
+      .from('profiles')
+      .select('klee_coins, mis_guardados')
+      .eq('id', userId)
+      .single();
+    
+    if (fetchErr) throw fetchErr;
+
+    if ((profile.klee_coins || 0) < 1) {
+      return res.status(400).json({ error: 'Necesitas al menos 1 Klee Coin.' });
+    }
+
+    const updates = { klee_coins: (profile.klee_coins || 0) - 1 };
+
+    if (type === 'cover') {
+      // Construimos mis_guardados de forma segura combinando lo que ya había
+      const currentMisGuardados = profile.mis_guardados || {};
+      const updatedMisGuardados = {
+        profile_cover_url: url,
+        active_frame_id: currentMisGuardados.active_frame_id || null,
+        achievements: currentMisGuardados.achievements || [],
+        owned_frames: currentMisGuardados.owned_frames || [],
+        owned_cover_id: currentMisGuardados.owned_cover_id || [],
+      };
+      
+      updates.mis_guardados = updatedMisGuardados;
+    } else {
+      updates.avatar_url = url;
+    }
+
+    // 2. Actualizar la base de datos
+    const { error: updateErr } = await supabaseAdmin
+      .from('profiles')
+      .update(updates)
+      .eq('id', userId);
+      
+    if (updateErr) throw updateErr;
+
+    res.json({
+      message: type === 'cover' ? 'Portada actualizada.' : 'Avatar actualizado.',
+      klee_coins: updates.klee_coins,
+      url: url // Devolvemos la url para que el frontend la guarde
+    });
+  } catch (e) {
+    console.error('updateProfileMedia', e);
     res.status(500).json({ error: e.message });
   }
 };

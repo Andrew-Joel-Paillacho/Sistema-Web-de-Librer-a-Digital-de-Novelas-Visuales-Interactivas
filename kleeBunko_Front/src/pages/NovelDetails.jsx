@@ -297,6 +297,34 @@ const NovelDetail = () => {
               )}
             </section>
 
+            {/* CREADOR */}
+            {novel.creator && (
+              <section className="novel-detail-section">
+                <h2 className="novel-detail-section-title">Creador</h2>
+                <Link
+                  to={
+                    (novel.creator.role === 'creator' || novel.creator.role === 'dual')
+                      ? `/dashboard/perfil/${novel.creator.username}`
+                      : '#'
+                  }
+                  className="creator-card"
+                  onClick={(e) => {
+                    if (!(novel.creator.role === 'creator' || novel.creator.role === 'dual')) e.preventDefault();
+                  }}
+                >
+                  <div className="creator-card-avatar">
+                    {novel.creator.avatar_url
+                      ? <img src={novel.creator.avatar_url} alt={novel.creator.username} />
+                      : <span>{(novel.creator.username || 'U').charAt(0).toUpperCase()}</span>}
+                  </div>
+                  <div className="creator-card-info">
+                    <strong>@{novel.creator.username}</strong>
+                    <span className="creator-role">{novel.creator.role === 'creator' ? 'Creador' : novel.creator.role === 'dual' ? 'Dual' : 'Lector'}</span>
+                  </div>
+                </Link>
+              </section>
+            )}
+
             {/* TRÉBOLES */}
             <section className="novel-detail-section">
               <h2 className="novel-detail-section-title">Tréboles</h2>
@@ -389,9 +417,9 @@ const NovelDetail = () => {
                   <p className="my-review-title">Tu reseña</p>
                   <div className="review-card" style={{ border: '1px solid var(--color_principal_tres)' }}>
                     <div className="review-card-header">
-                      <div className="review-avatar">{(JSON.parse(localStorage.getItem('user'))?.nombre || 'U').charAt(0).toUpperCase()}</div>
+                      <div className="review-avatar">{(JSON.parse(localStorage.getItem('user'))?.username || 'U').charAt(0).toUpperCase()}</div>
                       <div className="review-meta">
-                        <strong className="review-author">{JSON.parse(localStorage.getItem('user'))?.nombre || 'Tú'}</strong>
+                        <strong className="review-author">{JSON.parse(localStorage.getItem('user'))?.username || 'Tú'}</strong>
                         <span className="review-date">{new Date(myReview.created_at).toLocaleDateString()}</span>
                       </div>
                       <div className="review-card-stars">
@@ -417,9 +445,13 @@ const NovelDetail = () => {
                     .map((r) => (
                     <div key={r.id} className="review-card">
                       <div className="review-card-header">
-                        <div className="review-avatar">{(r.profile?.nombre || 'U').charAt(0).toUpperCase()}</div>
+                        <div className="review-avatar">
+                          {r.profile?.avatar_url
+                            ? <img src={r.profile.avatar_url} alt={r.profile.username} style={{ width:'100%', height:'100%', objectFit:'cover', borderRadius:'50%' }} />
+                            : (r.profile?.username || 'U').charAt(0).toUpperCase()}
+                        </div>
                         <div className="review-meta">
-                          <strong className="review-author">{r.profile?.nombre || 'Usuario'}</strong>
+                          <strong className="review-author">{r.profile?.username || 'Usuario'}</strong>
                           <span className="review-date">
                             {new Date(r.created_at).toLocaleDateString()}
                             <button 

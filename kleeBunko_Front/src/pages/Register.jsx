@@ -4,6 +4,7 @@ import "../styles/Register.css";
 import logo from "../assets/logo_kleeBunko.png";
 import { registerUser } from "./api/auth";
 import { getTopByRating } from "./api/public";
+import PasswordRequirements, { isPasswordValid } from "../components/PasswordRequirements";
 
 const BookIcon = ({ size = 22 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
@@ -90,6 +91,11 @@ const Register = () => {
 
     if (form.password !== form.confirmPassword) {
       setError("Las contraseñas no coinciden");
+      return;
+    }
+
+    if (!isPasswordValid(form.password)) {
+      setError("La contraseña no cumple los requisitos de seguridad.");
       return;
     }
 
@@ -296,6 +302,7 @@ const Register = () => {
                   )}
                 </button>
               </div>
+              <PasswordRequirements password={form.password} />
             </div>
 
             <div className="form-group">
@@ -349,7 +356,7 @@ const Register = () => {
               </label>
             </div>
 
-            <button type="submit" className="btn-register">
+            <button type="submit" className="btn-register" disabled={loading || !isPasswordValid(form.password)}>
               {loading ? "Creando cuenta..." : "Crear cuenta"}
             </button>
           </form>

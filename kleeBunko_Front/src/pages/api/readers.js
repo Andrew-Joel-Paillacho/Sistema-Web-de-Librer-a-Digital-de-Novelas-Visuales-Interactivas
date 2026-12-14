@@ -175,3 +175,23 @@ export const markNotificationsAsRead = async () => {
   return res.json();
 };
 
+// Perfil público (username o 'me')
+export const getPublicProfile = async (username) => {
+  const res = await fetch(`${API_URL}/readers/profile/${username}`, { headers: getHeaders() });
+  if (!res.ok) throw new Error('Error al cargar el perfil');
+  return res.json();
+};
+
+// Actualizar portada o avatar
+export const updateProfileMedia = async (type, url) => {
+  const res = await fetch(`${API_URL}/readers/profile-media`, {
+    method: 'PUT',
+    headers: getHeaders(),
+    body: JSON.stringify({ type, url }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'Error al actualizar');
+  }
+  return res.json();
+};

@@ -1,4 +1,4 @@
-import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
+import { HashRouter, BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import ProtectedRoute from './components/ProtectedRoute'
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -16,10 +16,11 @@ import AdminDashboard from "./pages/Admin/AdminDashboard";
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import Settings from "./pages/Settings";
+import Profile from "./pages/Profile";
 
 function App() {
   return (
-    <HashRouter>
+    <BrowserRouter>
       <Routes>
 
         <Route path="/" element={<Landing />} />
@@ -45,13 +46,15 @@ function App() {
           <Route path="editor/:id" element={<CreateStory />} />
         </Route>
 
+        <Route path="/dashboard/perfil" element={<ProtectedRoute><Profile /></ProtectedRoute>}/>
+        <Route path="/dashboard/perfil/:username" element={<ProtectedRoute><Profile /></ProtectedRoute>}/>
+
         <Route path="/admin" element={<ProtectedRoute><AdminRoute><AdminDashboard/></AdminRoute></ProtectedRoute>}></Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </HashRouter>
+    </BrowserRouter>
   );
 }
 
 export default App;
-

@@ -505,3 +505,24 @@
 .btn-delete-review:hover {
   opacity: 0.7;
 }
+
+/* ===== Tarjeta Creador ===== */
+.creator-card {
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 18px; border-radius: 12px;
+  background: var(--color_principal_cinco);
+  border: 1px solid #263041; text-decoration: none;
+  max-width: 320px;
+  transition: border-color .15s;
+}
+.creator-card:hover { border-color: var(--color_principal_tres); }
+.creator-card-avatar {
+  width: 48px; height: 48px; border-radius: 50%;
+  background: var(--color_principal_cuatro);
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden; color: var(--color_principal_uno); font-weight: bold; flex-shrink: 0;
+}
+.creator-card-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.creator-card-info { display: flex; flex-direction: column; gap: 2px; }
+.creator-card-info strong { color: var(--color_principal_uno); font-size: 0.95rem; }
+.creator-role { color: #9aa3af; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; }

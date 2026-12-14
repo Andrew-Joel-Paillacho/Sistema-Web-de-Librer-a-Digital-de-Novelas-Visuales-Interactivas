@@ -14,7 +14,9 @@ import {
   deleteGameSlot,
   reportNovel,
   getNotifications,
-  markNotificationsAsRead
+  markNotificationsAsRead,
+  getPublicProfile, 
+  updateProfileMedia,
 } from '../controllers/readers.controller.js';
 
 const router = Router();
@@ -42,5 +44,9 @@ router.post('/report', reportNovel)
 // Notificaciones
 router.get('/notifications', getNotifications);
 router.put('/notifications/read', markNotificationsAsRead);
+
+// Perfiles
+router.get('/profile/:username', getPublicProfile);
+router.put('/profile-media', updateProfileMedia);
 
 export default router;

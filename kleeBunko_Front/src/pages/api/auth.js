@@ -1,5 +1,17 @@
 const API_URL = import.meta.env.VITE_API_URL;
 
+const handleResponse = async (res) => {
+  const data = await res.json();
+  if (!res.ok) {
+    // Combina el mensaje general con los detalles si existen
+    const message = data.details
+      ? `${data.error}\n• ${data.details.join('\n• ')}`
+      : data.error || 'Error en la petición';
+    throw new Error(message);
+  }
+  return data;
+};
+
 // Registro
 export const registerUser = async ({ nombre, username, email, password, confirmPassword, role }) => {
   const res = await fetch(`${API_URL}/auth/register`, {
@@ -8,9 +20,7 @@ export const registerUser = async ({ nombre, username, email, password, confirmP
     body: JSON.stringify({ nombre, username, email, password, confirmPassword, role }),
   });
 
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Error al registrarse');
-  return data;
+  return handleResponse(res);
 };
 
 // Login
@@ -72,9 +82,7 @@ export const updateProfileApi = async (token, data) => {
     },
     body: JSON.stringify(data)
   });
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.error);
-  return json;
+  return handleResponse(res);
 };
 
 export const upgradeRoleApi = async (token, data) => {

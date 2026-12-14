@@ -1,3 +1,4 @@
+import { validatePassword } from '../utils/passwordValidator.js';
 import { supabaseAdmin, supabase, createAuthClient } from '../config/supabase.js';
 import jwt from 'jsonwebtoken';
 
@@ -21,7 +22,7 @@ const parseIdentifier = (raw) => {
   return { type: 'user', identifier: raw.trim() };
 };
 
-// REGISTRO
+// REGISTRO 
 export const register = async (req, res) => {
   const { nombre, username, email, password, confirmPassword, role } = req.body;
 
@@ -34,8 +35,13 @@ export const register = async (req, res) => {
   if (password !== confirmPassword) {
     return res.status(400).json({ error: 'Las contraseñas no coinciden' });
   }
-  if (password.length < 6) {
-    return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
+
+  const { valid, errors } = validatePassword(password);
+  if (!valid) {
+    return res.status(400).json({
+      error: 'La contraseña no cumple los requisitos.',
+      details: errors,
+    });
   }
 
   try {
@@ -87,7 +93,16 @@ export const register = async (req, res) => {
       // Le ponemos el rol elegido:
       const { error: roleError } = await supabaseAdmin
         .from('profiles')
-        .update({ role, nombre, username })
+        .update({
+          role, nombre, username,
+          mis_guardados: {
+            profile_cover_url: null,
+            active_frame_id: null,
+            achievements: [],
+            owned_frames: [],
+            owned_cover_id: [],
+          },
+        })
         .eq('id', data.user.id);
 
       if (roleError) {
@@ -331,8 +346,8 @@ export const updateProfile = async (req, res) => {
       .from('profiles').select('klee_coins, username, email').eq('id', userId).single();
 
     if (fetchError) throw fetchError;
-    if (profile.klee_coins < 3) {
-      return res.status(400).json({ error: 'No tienes suficientes Klee Coins (necesitas 3).' });
+    if (profile.klee_coins < 2) {
+      return res.status(400).json({ error: 'No tienes suficientes Klee Coins (necesitas 2).' });
     }
 
     // 2. Verificar si el nuevo username ya existe
@@ -349,8 +364,13 @@ export const updateProfile = async (req, res) => {
       if (!currentPassword) {
         return res.status(400).json({ error: 'Debes ingresar tu contraseña actual para cambiarla.' });
       }
-      if (password.length < 6) {
-        return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 6 caracteres.' });
+
+      const { valid, errors } = validatePassword(password);
+      if (!valid) {
+        return res.status(400).json({
+          error: 'La nueva contraseña no cumple los requisitos.',
+          details: errors,
+        });
       }
 
       // Validar que la contraseña actual sea correcta
@@ -370,7 +390,7 @@ export const updateProfile = async (req, res) => {
     }
 
     // 4. Actualizar tabla profiles y restar coins
-    const updates = { klee_coins: profile.klee_coins - 3 };
+    const updates = { klee_coins: profile.klee_coins - 2 };
     if (nombre) updates.nombre = nombre;
     if (username) updates.username = username;
     if (avatar_url) updates.avatar_url = avatar_url;
@@ -404,10 +424,10 @@ export const upgradeRole = async (req, res) => {
 
     if (fetchError) throw fetchError;
     if (profile.role === 'dual') return res.status(400).json({ error: 'Ya tienes el rol dual.' });
-    if (profile.klee_coins < 3) return res.status(400).json({ error: 'No tienes suficientes Klee Coins (necesitas 3).' });
+    if (profile.klee_coins < 2) return res.status(400).json({ error: 'No tienes suficientes Klee Coins (necesitas 2).' });
 
     const { error: updateError } = await supabaseAdmin
-      .from('profiles').update({ role: 'dual', klee_coins: profile.klee_coins - 3 }).eq('id', userId);
+      .from('profiles').update({ role: 'dual', klee_coins: profile.klee_coins - 2 }).eq('id', userId);
 
     if (updateError) throw updateError;
 

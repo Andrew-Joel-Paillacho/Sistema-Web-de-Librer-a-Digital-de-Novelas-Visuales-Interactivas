@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../utils/supabaseClient";
+import PasswordRequirements, { isPasswordValid } from "../components/PasswordRequirements";
 import logo from "../assets/logo_kleeBunko.png";
 import "../styles/Login.css"; 
 
@@ -38,8 +39,8 @@ const ResetPassword = () => {
     if (password !== confirmPassword) {
       return setError("Las contraseñas no coinciden.");
     }
-    if (password.length < 6) {
-      return setError("La contraseña debe tener al menos 6 caracteres.");
+    if (!isPasswordValid(password)) {
+      return setError("La contraseña no cumple los requisitos de seguridad.");
     }
 
     setLoading(true);
@@ -132,6 +133,7 @@ const ResetPassword = () => {
                   )}
                 </button>
               </div>
+              <PasswordRequirements password={password} />
             </div>
 
             {/* CAMPO 2: Confirmar Contraseña */}
