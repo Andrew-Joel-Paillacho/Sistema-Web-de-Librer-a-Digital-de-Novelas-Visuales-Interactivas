@@ -24,6 +24,17 @@ async function getAvgRatings(novelIds = []) {
   return result;
 }
 
+// Acepta p.image como string, objeto {url}, o campos alternativos
+function pickImageUrl(p) {
+  if (!p) return null;
+  if (typeof p === 'string') return p;
+  if (p.imageUrl) return p.imageUrl;
+  if (typeof p.image === 'string') return p.image;
+  if (p.image?.url) return p.image.url;
+  if (p.escenario_url) return p.escenario_url;
+  return null;
+}
+
 export const getDashboardHome = async (req, res) => {
   try {
     const userId = req.user.userId;
@@ -197,15 +208,27 @@ export const deleteReview = async (req, res) => {
 export const updateContinueReading = async (req, res) => {
   try {
     const userId = req.user.userId;
-    const { novel_id, clover_id, petal_id, text_id, progress_percent } = req.body;
+    const {
+      novel_id,
+      ramillete_id,
+      clover_id,
+      petal_id,
+      text_id,
+      progress_percent,
+      decisions,
+      requirements,
+    } = req.body;
     if (!novel_id) return res.status(400).json({ error: 'Falta novel_id' });
 
     const payload = {
       novel_id,
+      ramillete_id: ramillete_id || null,
       clover_id: clover_id || null,
       petal_id: petal_id || null,
       text_id: text_id || null,
       progress_percent: progress_percent ?? 0,
+      decisions: Array.isArray(decisions) ? decisions : [],
+      requirements: Array.isArray(requirements) ? requirements : [],
       last_read_at: new Date().toISOString(),
     };
 
@@ -372,7 +395,7 @@ export const getNovelDetails = async (req, res) => {
 
     const { data: novel, error } = await supabaseAdmin
       .from('novels')
-      .select('id, title, cover_url, genre, synopsis, views, structure, creator_id, visibility, status')
+      .select('id, title, cover_url, genre, synopsis, views, structure, creator_id, visibility, status, story_type')
       .eq('id', novelId)
       .maybeSingle();
 
@@ -383,7 +406,6 @@ export const getNovelDetails = async (req, res) => {
     const isPublic = novel.visibility === 'public' && novel.status === 'published';
     if (!isOwner && !isPublic) return res.status(404).json({ error: 'Historia no encontrada' });
 
-    // Rating
     const { data: reviews } = await supabaseAdmin
       .from('reviews').select('rating').eq('novel_id', novelId);
     let rating = 0;
@@ -392,13 +414,11 @@ export const getNovelDetails = async (req, res) => {
       rating = Number((sum / reviews.length).toFixed(1));
     }
 
-    // Progreso
     const { data: profile } = await supabaseAdmin
       .from('profiles').select('continuar_leyendo').eq('id', userId).maybeSingle();
     const savedProgress =
       profile?.continuar_leyendo?.novel_id === novelId ? profile.continuar_leyendo : null;
 
-    // 👇 NUEVO: datos públicos del creador
     const { data: creator } = await supabaseAdmin
       .from('profiles')
       .select('id, username, avatar_url, role, mis_guardados')
@@ -416,6 +436,11 @@ export const getNovelDetails = async (req, res) => {
       : null;
 
     const structure = novel.structure || {};
+
+    // ¿Es ramificada?
+    const isBranched =
+      novel.story_type === 'branched' || (structure.ramilletes && structure.ramilletes.length > 0);
+
     const characters = (structure.characters || []).map((c) => {
       const moods = Array.isArray(c.moods) ? c.moods : [];
       const neutral =
@@ -424,16 +449,49 @@ export const getNovelDetails = async (req, res) => {
       return { id: c.id, name: c.name || 'Personaje', image_url: neutral?.imageUrl || null };
     });
 
-    const clovers = (structure.clovers || []).map((c) => ({
-      id: c.id,
-      title: c.title || 'Sin título',
-      petals: (c.petals || []).map((p) => ({
-        id: p.id,
-        title: p.title || 'Sin título',
-        thumbnail: p.image?.url || null,
-        textCount: Array.isArray(p.texts) ? p.texts.length : 0,
-      })),
-    }));
+    // Para LINEAL: clovers como antes
+    // Para RAMIFICADA: no enviamos clovers, enviamos resumen de ramas
+    let clovers = [];
+    let branchedInfo = null;
+
+    if (isBranched) {
+      const rams = structure.ramilletes || [];
+      let totalChoices = 0;
+      const ramas = rams.map((r) => {
+        const normalClovers = (r.clovers || []).filter((c) => c.type !== 'choice');
+        const choice = (r.clovers || []).find((c) => c.type === 'choice');
+        if (choice) totalChoices += (choice.petals || []).length;
+        return {
+          id: r.id,
+          title: r.title || 'Ramillete',
+          isMain: !!r.isMain,
+          isEnd: !!r.isEnd,
+          cloverCount: normalClovers.length,
+          choiceCount: choice ? (choice.petals || []).length : 0,
+          petalCount: normalClovers.reduce((sum, c) => sum + (c.petals || []).length, 0),
+        };
+      });
+
+      branchedInfo = {
+        ramilleteCount: rams.length,
+        totalChoices,
+        totalRamas: rams.length,
+        ramas,
+        // texto amigable
+        description: `Esta historia tiene ${rams.length} ramilletes y ${totalChoices} decisiones que bifurcan la trama.`,
+      };
+    } else {
+      clovers = (structure.clovers || []).map((c) => ({
+        id: c.id,
+        title: c.title || 'Sin título',
+        petals: (c.petals || []).map((p) => ({
+          id: p.id,
+          title: p.title || 'Sin título',
+          thumbnail: pickImageUrl(p),
+          textCount: Array.isArray(p.texts) ? p.texts.length : 0,
+        })),
+      }));
+    }
 
     res.json({
       id: novel.id,
@@ -444,9 +502,11 @@ export const getNovelDetails = async (req, res) => {
       views: novel.views || 0,
       rating,
       creator_id: novel.creator_id,
-      creator: creatorPublic, // 👈 NUEVO
+      creator: creatorPublic,
       characters,
       clovers,
+      story_type: isBranched ? 'branched' : 'linear',
+      branchedInfo,
       savedProgress,
     });
   } catch (e) {
@@ -474,44 +534,107 @@ export const getNovelForReading = async (req, res) => {
     const isPublic = novel.visibility === 'public' && novel.status === 'published';
     if (!isOwner && !isPublic) return res.status(404).json({ error: 'Historia no encontrada' });
 
-    // Obtener los guardados del perfil
     const { data: profile } = await supabaseAdmin
       .from('profiles')
       .select('mis_listas')
       .eq('id', userId)
       .maybeSingle();
-      
+
     const defaultMisListas = { guardadas: 0, terminadas: 0, completadas: [], saves: {} };
     const savesData = profile?.mis_listas || defaultMisListas;
 
     const structure = novel.structure || {};
 
     const characters = (structure.characters || []).map((c) => ({
-      id: c.id, name: c.name || 'Personaje',
-      moods: (c.moods || []).map((m) => ({ id: m.id, name: m.name || 'Neutro', imageUrl: m.imageUrl || m.image?.url || null })),
-    }));
-
-    const clovers = (structure.clovers || []).map((c) => ({
-      id: c.id, title: c.title || 'Sin título',
-      petals: (c.petals || []).map((p) => ({
-        id: p.id, title: p.title || 'Sin título', image: { url: p.image?.url || null },
-        texts: (p.texts || []).map((t) => {
-          const chars = Array.isArray(t.characters) ? t.characters : (t.character ? [t.character] : []);
-          return {
-            id: t.id, text: t.text || '',
-            characters: chars.map((ch) => ({ id: ch.id, name: ch.name, moodId: ch.moodId || null, moodName: ch.moodName || null })),
-          };
-        }),
+      id: c.id,
+      name: c.name || 'Personaje',
+      moods: (c.moods || []).map((m) => ({
+        id: m.id,
+        name: m.name || 'Neutro',
+        imageUrl: m.imageUrl || m.image?.url || null,
       })),
     }));
 
+    const isBranched =
+      novel.story_type === 'branched' || (structure.ramilletes && structure.ramilletes.length > 0);
+
+    // ---- Hidratar tréboles (para ambos casos) ----
+    const hydrateClover = (c) => {
+      if (c.type === 'choice') {
+        return {
+          id: c.id,
+          type: 'choice',
+          title: c.title || 'Decisión',
+          petals: (c.petals || []).map((pt) => ({
+            id: pt.id,
+            title: pt.title || 'Opción',
+            text: pt.text || '',
+            target: pt.target || null,
+            requires: Array.isArray(pt.requires) ? pt.requires : [],
+          })),
+        };
+      }
+      return {
+        id: c.id,
+        title: c.title || 'Sin título',
+        petals: (c.petals || []).map((p) => ({
+          id: p.id,
+          title: p.title || 'Sin título',
+          image: { url: pickImageUrl(p) },
+          texts: (p.texts || []).map((t) => {
+            const chars = Array.isArray(t.characters)
+              ? t.characters
+              : t.character
+              ? [t.character]
+              : [];
+            return {
+              id: t.id,
+              text: t.text || '',
+              characters: chars.map((ch) => ({
+                id: ch.id,
+                name: ch.name,
+                moodId: ch.moodId || null,
+                moodName: ch.moodName || null,
+              })),
+            };
+          }),
+        })),
+      };
+    };
+
+    let clovers = [];
+    let ramilletes = [];
+
+    if (isBranched) {
+      ramilletes = (structure.ramilletes || []).map((ram) => ({
+        id: ram.id,
+        title: ram.title || 'Ramillete',
+        isMain: !!ram.isMain,
+        isEnd: !!ram.isEnd,
+        linkTo: ram.linkTo || null,
+        nextRamillete: ram.nextRamillete || null,
+        clovers: (ram.clovers || []).map(hydrateClover),
+      }));
+    } else {
+      clovers = (structure.clovers || []).map(hydrateClover);
+    }
+
     res.json({
-      id: novel.id, title: novel.title, cover_url: novel.cover_url,
-      genre: novel.genre, synopsis: novel.synopsis, isOwner, characters, clovers,
-      creator_id: novel.creator_id, 
-      savesData // <-- Enviamos los guardados al frontend
+      id: novel.id,
+      title: novel.title,
+      cover_url: novel.cover_url,
+      genre: novel.genre,
+      synopsis: novel.synopsis,
+      isOwner,
+      story_type: isBranched ? 'branched' : 'linear',
+      characters,
+      clovers,
+      ramilletes,
+      creator_id: novel.creator_id,
+      savesData,
     });
   } catch (e) {
+    console.error('getNovelForReading', e);
     res.status(500).json({ error: e.message });
   }
 };

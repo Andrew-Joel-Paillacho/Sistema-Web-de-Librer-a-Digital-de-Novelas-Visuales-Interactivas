@@ -1,5 +1,6 @@
 import '../../styles/CreateStoryModal.css';
 
+
 const CreateStoryModal = ({ open, onClose, onCreate }) => {
   if (!open) return null;
   return (
@@ -12,10 +13,10 @@ const CreateStoryModal = ({ open, onClose, onCreate }) => {
             <strong>Lineal</strong>
             <p>Historia secuencial con tréboles y pétalos.</p>
           </button>
-          <button className="csm-option disabled" disabled>
+          <button className="csm-option" onClick={() => onCreate('branched')}>
             <div className="csm-icon">🌳</div>
             <strong>Ramificada</strong>
-            <p>Próximamente</p>
+            <p>Historia con decisiones y múltiples rutas.</p>
           </button>
         </div>
         <button className="csm-close" onClick={onClose}>Cancelar</button>

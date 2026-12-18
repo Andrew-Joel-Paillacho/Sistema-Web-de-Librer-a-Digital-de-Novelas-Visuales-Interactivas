@@ -20,11 +20,13 @@ const CreatorLayout = () => {
     if (location.pathname === to) return; // ya estamos ahí
 
     // Lógica especial para la pestaña "Crear"
-    const isCreateTab = to === '/dashboard/crear/editor';
+    const isCreateTab = to === '/dashboard/crear/editor' || to === '/dashboard/crear/editor-ramificado';
     if (isCreateTab) {
-      const inEditor = location.pathname.startsWith('/dashboard/crear/editor');
+      const inEditor =
+        location.pathname.startsWith('/dashboard/crear/editor') ||
+        location.pathname.startsWith('/dashboard/crear/editor-ramificado');
       if (!inEditor) {
-        openCreateModal(); // Dispara tu modal de "tipo de historia"
+        openCreateModal();
         return;
       }
       return;

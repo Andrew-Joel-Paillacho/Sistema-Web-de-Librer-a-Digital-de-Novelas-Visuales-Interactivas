@@ -125,9 +125,10 @@ const NovelDetail = () => {
   const handleStartReading = () => {
     const sp = novel.savedProgress;
     const navState = { state: { from: contextMode } };
-    if (sp?.clover_id) {
+    if (sp?.ramillete_id || sp?.clover_id) {
       const params = new URLSearchParams();
-      params.set('c', sp.clover_id);
+      if (sp.ramillete_id) params.set('r', sp.ramillete_id);
+      if (sp.clover_id) params.set('c', sp.clover_id);
       if (sp.petal_id) params.set('p', sp.petal_id);
       if (sp.text_id) params.set('t', sp.text_id);
       navigate(`/dashboard/leer/${novel.id}/read?${params.toString()}`, navState);
@@ -325,43 +326,118 @@ const NovelDetail = () => {
               </section>
             )}
 
-            {/* TRÉBOLES */}
-            <section className="novel-detail-section">
-              <h2 className="novel-detail-section-title">Tréboles</h2>
-              {novel.clovers.length === 0 ? (
-                <p className="empty-msg">Esta historia aún no tiene capítulos.</p>
-              ) : (
-                <div className="novel-detail-clovers">
-                  {novel.clovers.map((clover, idx) => {
-                    const isOpen = !!openClovers[clover.id];
-                    return (
-                      <div key={clover.id} className="novel-detail-clover">
-                        <button className="novel-detail-clover-header" onClick={() => toggleClover(clover.id)} type="button">
-                          <span className="novel-detail-clover-num">{idx + 1}</span>
-                          <span className="novel-detail-clover-title">{clover.title}</span>
-                          <ChevronDown open={isOpen} />
-                        </button>
-                        {isOpen && (
-                          <div className="novel-detail-petals">
-                            {clover.petals.map((petal, pIdx) => (
-                              <button key={petal.id} className="novel-detail-petal" onClick={() => handleReadPetal(clover, petal)} type="button">
-                                <span className="novel-detail-petal-num">{pIdx + 1}</span>
-                                <div className="novel-detail-petal-thumb">
-                                  {petal.thumbnail ? <img src={petal.thumbnail} alt={petal.title} loading="lazy" /> : <span>{(petal.title || '?').charAt(0).toUpperCase()}</span>}
-                                </div>
-                                <span className="novel-detail-petal-title">{petal.title}</span>
-                                {petal.textCount > 0 && <span className="novel-detail-petal-count">{petal.textCount} texto{petal.textCount === 1 ? '' : 's'}</span>}
-                                <PlayIcon />
-                              </button>
-                            ))}
-                          </div>
-                        )}
+            {/* TRÉBOLES / RUTAS */}
+            {novel.story_type === 'branched' ? (
+              <section className="novel-detail-section novel-detail-branched-section">
+                <h2 className="novel-detail-section-title">Rutas de la historia</h2>
+                <p className="novel-detail-branched-desc">
+                  Esta historia es <strong>ramificada</strong>. Tus decisiones cambian el
+                  rumbo y el final al que llegas.
+                </p>
+                {novel.branchedInfo && (
+                  <>
+                    <div className="novel-branched-stats">
+                      <div className="novel-branched-stat">
+                        <span className="novel-branched-stat-num">
+                          {novel.branchedInfo.ramilleteCount}
+                        </span>
+                        <span className="novel-branched-stat-label">
+                          Ramillete{novel.branchedInfo.ramilleteCount !== 1 ? 's' : ''}
+                        </span>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+                      <div className="novel-branched-stat">
+                        <span className="novel-branched-stat-num">
+                          {novel.branchedInfo.totalChoices}
+                        </span>
+                        <span className="novel-branched-stat-label">
+                          Decisi{novel.branchedInfo.totalChoices !== 1 ? 'ones' : 'ón'}
+                        </span>
+                      </div>
+                      <div className="novel-branched-stat">
+                        <span className="novel-branched-stat-num">
+                          {novel.branchedInfo.ramilleteCount}
+                        </span>
+                        <span className="novel-branched-stat-label">
+                          Ruta{novel.branchedInfo.ramilleteCount !== 1 ? 's' : ''}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="novel-branched-hint">
+                      Haz clic en <strong>Ver novela</strong> para empezar y descubrir
+                      todas las rutas. Tu progreso y tus decisiones se guardan
+                      automáticamente.
+                    </p>
+                  </>
+                )}
+              </section>
+            ) : (
+              <section className="novel-detail-section">
+                <h2 className="novel-detail-section-title">Tréboles</h2>
+                {novel.clovers.length === 0 ? (
+                  <p className="empty-msg">Esta historia aún no tiene capítulos.</p>
+                ) : (
+                  <div className="novel-detail-clovers">
+                    {novel.clovers.map((clover, idx) => {
+                      const isOpen = !!openClovers[clover.id];
+                      return (
+                        <div key={clover.id} className="novel-detail-clover">
+                          <button
+                            className="novel-detail-clover-header"
+                            onClick={() => toggleClover(clover.id)}
+                            type="button"
+                          >
+                            <span className="novel-detail-clover-num">{idx + 1}</span>
+                            <span className="novel-detail-clover-title">
+                              {clover.title}
+                            </span>
+                            <ChevronDown open={isOpen} />
+                          </button>
+                          {isOpen && (
+                            <div className="novel-detail-petals">
+                              {clover.petals.map((petal, pIdx) => (
+                                <button
+                                  key={petal.id}
+                                  className="novel-detail-petal"
+                                  onClick={() => handleReadPetal(clover, petal)}
+                                  type="button"
+                                >
+                                  <span className="novel-detail-petal-num">
+                                    {pIdx + 1}
+                                  </span>
+                                  <div className="novel-detail-petal-thumb">
+                                    {petal.thumbnail ? (
+                                      <img
+                                        src={petal.thumbnail}
+                                        alt={petal.title}
+                                        loading="lazy"
+                                      />
+                                    ) : (
+                                      <span>
+                                        {(petal.title || '?').charAt(0).toUpperCase()}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="novel-detail-petal-title">
+                                    {petal.title}
+                                  </span>
+                                  {petal.textCount > 0 && (
+                                    <span className="novel-detail-petal-count">
+                                      {petal.textCount} texto
+                                      {petal.textCount === 1 ? '' : 's'}
+                                    </span>
+                                  )}
+                                  <PlayIcon />
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
 
             {/* RESEÑAS */}
             <section className="novel-detail-section novel-reviews-section">

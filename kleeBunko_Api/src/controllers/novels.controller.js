@@ -11,6 +11,7 @@ async function processMultimedia({ creatorId, storyTitle, structure, filesMap, c
 
   structure.characters = structure.characters || [];
   structure.clovers = structure.clovers || [];
+  structure.ramilletes = structure.ramilletes || [];
 
   const storySlug = safeName(storyTitle);
 
@@ -43,21 +44,32 @@ async function processMultimedia({ creatorId, storyTitle, structure, filesMap, c
     }
   }
 
-  // 3) Escenarios (pétalos)
-  for (const cl of structure.clovers) {
-    for (const p of cl.petals || []) {
-      const key = `escenario_${p.id}`;
-      const f = filesMap[key] || (p.image?.fileKey && filesMap[p.image.fileKey]);
-      if (f) {
-        const path = `${creatorId}/${storySlug}/${safeName(p.title || p.id)}${ext(f.originalname)}`;
-        p.image = { url: await uploadToBucket(SCENE_BUCKET, path, f) };
-      } else if (p.image?.url) {
-        p.image = { url: p.image.url };
-      } else {
-        p.image = { url: null };
+  // Helper para procesar pétalos de un array de clovers
+  const processPetals = async (clovers) => {
+    for (const cl of clovers || []) {
+      if (cl.type === 'choice') continue;
+      for (const p of cl.petals || []) {
+        const key = `escenario_${p.id}`;
+        const f = filesMap[key] || (p.image?.fileKey && filesMap[p.image.fileKey]);
+        if (f) {
+          const path = `${creatorId}/${storySlug}/${safeName(p.title || p.id)}${ext(f.originalname)}`;
+          p.image = { url: await uploadToBucket(SCENE_BUCKET, path, f) };
+        } else if (p.image?.url) {
+          p.image = { url: p.image.url };
+        } else {
+          p.image = { url: null };
+        }
+        if (p.image) delete p.image.fileKey;
       }
-      if (p.image) delete p.image.fileKey;
     }
+  };
+
+  // 3) Lineales: clovers en la raíz
+  await processPetals(structure.clovers);
+
+  // 4) Ramificadas: clovers dentro de cada ramillete
+  for (const ram of structure.ramilletes) {
+    await processPetals(ram.clovers);
   }
 
   return { structure, coverUrl };
@@ -136,6 +148,7 @@ export const createNovel = async (req, res) => {
     const visibility = bodyMeta.visibility;
     const status = bodyMeta.status;
     const structure = bodyMeta.structure;
+    const storyType = bodyMeta.story_type || 'linear';
 
     if (!title) return res.status(400).json({ error: 'Falta título' });
     if (!structure) return res.status(400).json({ error: 'Falta structure' });
@@ -167,6 +180,7 @@ export const createNovel = async (req, res) => {
         visibility: safeVisibility,
         status: safeStatus,
         story_json_url: storyJsonUrl,
+        story_type: storyType,
       })
       .select()
       .single();
@@ -192,6 +206,7 @@ export const updateNovel = async (req, res) => {
     const visibility = bodyMeta.visibility;
     const status = bodyMeta.status;
     const structure = bodyMeta.structure;
+    const storyType = bodyMeta.story_type || 'linear';
 
     if (!structure) return res.status(400).json({ error: 'Falta structure' });
 
@@ -232,6 +247,7 @@ export const updateNovel = async (req, res) => {
         structure: finalStructure,
         visibility: safeVisibility ?? existing.visibility,
         status: safeStatus ?? existing.status,
+        story_type: storyType ?? existing.story_type,
         story_json_url: storyJsonUrl,
         updated_at: new Date().toISOString(),
       })
@@ -252,7 +268,7 @@ export const listMyNovels = async (req, res) => {
   const creatorId = req.user.userId;
   const { data, error } = await supabaseAdmin
     .from('novels')
-    .select('id,title,genre,synopsis,cover_url,visibility,status,updated_at')
+    .select('id,title,genre,synopsis,cover_url,visibility,status,updated_at,story_type')
     .eq('creator_id', creatorId)
     .order('updated_at', { ascending: false });
 

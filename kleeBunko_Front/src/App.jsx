@@ -17,6 +17,7 @@ import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import Settings from "./pages/Settings";
 import Profile from "./pages/Profile";
+import CreateBranchedStory from './pages/Creator/CreateBranchedStory';
 
 function App() {
   return (
@@ -44,6 +45,7 @@ function App() {
           <Route index element={<MyStories />} />
           <Route path="editor" element={<CreateStory />} />
           <Route path="editor/:id" element={<CreateStory />} />
+          <Route path="editor-ramificado/:id?" element={<CreateBranchedStory />} />
         </Route>
 
         <Route path="/dashboard/perfil" element={<ProtectedRoute><Profile /></ProtectedRoute>}/>

@@ -526,3 +526,52 @@
 .creator-card-info { display: flex; flex-direction: column; gap: 2px; }
 .creator-card-info strong { color: var(--color_principal_uno); font-size: 0.95rem; }
 .creator-role { color: #9aa3af; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; }
+
+/* Rutas ramificadas */
+.novel-detail-branched-desc {
+  color: #cbd5e1;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+.novel-detail-branched-desc strong {
+  color: var(--color_principal_tres, #40E0D0);
+}
+.novel-branched-stats {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.novel-branched-stat {
+  flex: 1;
+  min-width: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 18px 12px;
+  border-radius: 12px;
+  background: rgba(64, 224, 208, 0.06);
+  border: 1px solid rgba(64, 224, 208, 0.2);
+}
+.novel-branched-stat-num {
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: var(--color_principal_tres, #40E0D0);
+  line-height: 1;
+}
+.novel-branched-stat-label {
+  font-size: 0.72rem;
+  color: #8b95a5;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 6px;
+}
+.novel-branched-hint {
+  font-size: 0.85rem;
+  color: #8b95a5;
+  line-height: 1.5;
+}
+.novel-branched-hint strong {
+  color: var(--color_principal_tres, #40E0D0);
+}

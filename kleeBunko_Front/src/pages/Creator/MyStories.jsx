@@ -64,7 +64,7 @@ const MyStories = () => {
           <button onClick={() => goToDetails(n.id)}>
             Ver detalles
           </button>
-          <button onClick={() => navigate(`/dashboard/crear/editor/${n.id}`)}>
+          <button onClick={() => navigate( n.story_type === 'branched' ? `editor-ramificado/${n.id}` : `/dashboard/crear/editor/${n.id}` )} >
             Editar
           </button>
           <button className="danger" onClick={() => handleDelete(n.id)}>
@@ -103,7 +103,14 @@ const MyStories = () => {
       <CreateStoryModal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        onCreate={handleCreate}
+        onCreate={(type) => {
+          setModalOpen(false);
+          if (type === 'branched') {
+            navigate('/dashboard/crear/editor-ramificado');
+          } else {
+            navigate('/dashboard/crear/editor');
+          }
+        }}
       />
     </div>
   );

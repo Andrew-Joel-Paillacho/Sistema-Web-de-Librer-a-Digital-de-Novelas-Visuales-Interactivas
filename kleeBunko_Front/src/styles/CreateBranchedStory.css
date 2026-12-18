@@ -1,0 +1,806 @@
+/* src/styles/CreateBranchedStory.css */
+:root {
+  --color_principal_uno: #F6F3ED;
+  --color_principal_dos: #D7263D;
+  --color_principal_tres: #40E0D0;
+  --color_principal_cuatro: #0D1118;
+  --color_principal_cinco: #161D27;
+}
+
+/* ============================================================
+   VISTA ESTRUCTURA (sin panel derecho)
+   ============================================================ */
+.cs-structure-view {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  min-height: calc(100vh - 64px);
+}
+
+.cs-structure-view .cs-left--structure {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  padding: 16px;
+  background: var(--color_principal_cuatro);
+  border-right: 1px solid rgba(64, 224, 208, 0.12);
+}
+
+.cs-structure-view .cs-center--map {
+  grid-column: 2;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 28px;
+  overflow: auto;
+  background: var(--color_principal_cuatro);
+}
+
+.cs-left-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ram-map-hint {
+  font-size: 0.78rem;
+  color: #8b95a5;
+  line-height: 1.45;
+}
+
+.ram-map-enter-btn {
+  width: 100%;
+  background: var(--color_principal_tres);
+  color: var(--color_principal_cuatro);
+  font-weight: 700;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 14px;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.ram-map-enter-btn:hover {
+  opacity: 0.88;
+}
+
+/* ============================================================
+   MAPA CONCEPTUAL
+   ============================================================ */
+.ram-map {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.ram-map-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 8px 24px 40px;
+}
+
+.ram-map-branch {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.ram-map-node {
+  min-width: 220px;
+  max-width: 280px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--color_principal_cinco);
+  border: 1px solid rgba(64, 224, 208, 0.18);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  position: relative;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.ram-map-node:hover {
+  border-color: var(--color_principal_tres);
+  transform: translateY(-1px);
+}
+.ram-map-node.is-main {
+  border-color: var(--color_principal_tres);
+  box-shadow: 0 0 0 1px rgba(64, 224, 208, 0.25),
+    0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.ram-map-node.is-end {
+  border-color: rgba(215, 38, 61, 0.55);
+}
+
+.ram-map-node--cycle {
+  background: rgba(215, 38, 61, 0.15);
+  border: 1px dashed var(--color_principal_dos);
+  color: #f87171;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 0.75rem;
+}
+
+.ram-map-node-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.ram-map-node--clickable {
+  cursor: pointer;
+}
+
+.ram-map-open {
+  background: transparent;
+  border: none;
+  color: var(--color_principal_uno);
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+}
+.ram-map-open:hover {
+  color: var(--color_principal_tres);
+  text-decoration: underline;
+}
+
+.ram-map-badge {
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.ram-map-badge.main {
+  background: rgba(64, 224, 208, 0.2);
+  color: var(--color_principal_tres);
+}
+.ram-map-badge.end {
+  background: rgba(215, 38, 61, 0.2);
+  color: #f87171;
+}
+
+.ram-map-meta {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.7rem;
+  color: #8b95a5;
+}
+.ram-map-choice-meta {
+  color: var(--color_principal_tres);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.ram-map-linear-meta {
+  color: var(--color_principal_tres);
+  font-weight: 600;
+}
+.ram-map-empty-meta {
+  color: #6b7280;
+  font-style: italic;
+}
+
+.ram-map-children {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-left: 34px;
+  margin-top: 4px;
+  position: relative;
+}
+
+.ram-map-children::before {
+  content: '';
+  position: absolute;
+  left: 14px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: linear-gradient(
+    to bottom,
+    var(--color_principal_tres),
+    transparent
+  );
+  opacity: 0.55;
+}
+
+.ram-map-edge {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.ram-map-edge::before {
+  content: '';
+  position: absolute;
+  left: -20px;
+  top: 20px;
+  width: 20px;
+  height: 2px;
+  background: var(--color_principal_tres);
+  opacity: 0.55;
+}
+
+.ram-map-edge-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  background: rgba(64, 224, 208, 0.08);
+  border: 1px solid rgba(64, 224, 208, 0.2);
+  border-radius: 14px;
+  padding: 3px 10px;
+}
+.ram-map-edge-clover {
+  color: var(--color_principal_tres);
+  font-weight: 600;
+}
+.ram-map-edge-arrow {
+  color: #8b95a5;
+}
+.ram-map-edge-petal {
+  color: var(--color_principal_uno);
+  font-weight: 600;
+}
+
+.ram-map-edge--linear .ram-map-edge-label {
+  background: rgba(64, 224, 208, 0.06);
+  border-color: rgba(64, 224, 208, 0.15);
+}
+
+.ram-map-empty {
+  padding: 40px;
+  text-align: center;
+  color: #8b95a5;
+  font-size: 0.9rem;
+}
+
+/* ============================================================
+   MAPA: botón para agregar ramillete desde la vista estructura
+   ============================================================ */
+.ram-map-add-ramillete {
+  margin-top: 20px;
+  align-self: flex-start;
+  background: transparent;
+  border: 1px dashed rgba(64, 224, 208, 0.4);
+  color: var(--color_principal_tres);
+  padding: 10px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.ram-map-add-ramillete:hover {
+  background: rgba(64, 224, 208, 0.1);
+  border-color: var(--color_principal_tres);
+}
+
+/* ============================================================
+   SIDEBAR DE RAMILLETES (sin toggles)
+   ============================================================ */
+.ram-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ram-node {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(64, 224, 208, 0.1);
+  border-radius: 10px;
+  padding: 8px;
+}
+.ram-node.ram-active {
+  border-color: var(--color_principal_tres);
+  background: rgba(64, 224, 208, 0.05);
+}
+
+.ram-node-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ram-node-title-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ram-node-title {
+  background: transparent;
+  border: none;
+  color: var(--color_principal_uno);
+  font-size: 0.85rem;
+  font-weight: 600;
+  outline: none;
+  padding: 2px 0;
+}
+.ram-node-title:focus {
+  border-bottom: 1px solid var(--color_principal_tres);
+}
+
+.ram-node-badges {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.ram-badge {
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.ram-badge-main {
+  background: rgba(64, 224, 208, 0.2);
+  color: var(--color_principal_tres);
+}
+.ram-badge-end {
+  background: rgba(215, 38, 61, 0.2);
+  color: #f87171;
+}
+
+.ram-del {
+  background: transparent;
+  border: none;
+  color: var(--color_principal_dos);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ram-del:hover {
+  background: rgba(215, 38, 61, 0.15);
+}
+
+.ram-node-body {
+  margin-top: 8px;
+  padding-left: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Trébol de decisión en sidebar */
+.ram-choice-block {
+  background: rgba(64, 224, 208, 0.05);
+  border: 1px solid rgba(64, 224, 208, 0.22);
+  border-radius: 8px;
+  padding: 6px;
+}
+
+.ram-choice-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: var(--color_principal_tres);
+  cursor: pointer;
+  padding: 5px 6px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  text-align: left;
+}
+.ram-choice-btn:hover,
+.ram-choice-btn.active {
+  background: rgba(64, 224, 208, 0.12);
+}
+
+.ram-choice-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color_principal_tres);
+}
+
+.ram-choice-title {
+  flex: 1;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ram-choice-count {
+  font-size: 0.65rem;
+  opacity: 0.7;
+}
+
+.ram-choice-targets {
+  margin-top: 4px;
+  padding: 4px 6px;
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 4px;
+  font-size: 0.68rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ram-choice-target {
+  display: flex;
+  gap: 4px;
+  justify-content: space-between;
+}
+.ram-target-label {
+  color: #8b95a5;
+}
+.ram-target-name {
+  color: var(--color_principal_tres);
+  font-weight: 600;
+}
+.ram-target-name.empty {
+  color: #8b95a5;
+  font-weight: 400;
+  font-style: italic;
+}
+
+/* Trébol normal en sidebar */
+.ram-clover-group {
+  margin: 2px 0;
+}
+.ram-clover-label {
+  font-size: 0.7rem;
+  color: #8b95a5;
+  padding: 2px 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.ram-clover-block {
+  position: relative;
+  border: 1px solid rgba(64, 224, 208, 0.1);
+  border-radius: 8px;
+  padding: 6px;
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.ram-clover-block:hover .ram-corner-del,
+.ram-petal-card:hover .ram-corner-del {
+  opacity: 1;
+}
+
+.ram-clover-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 20px;
+}
+
+.ram-petal-card {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  border-radius: 6px;
+}
+
+.ram-clover-toggle {
+  background: transparent;
+  border: none;
+  color: var(--color_principal_tres);
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 0 2px;
+}
+
+.ram-clover-title {
+  flex: 1;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color_principal_uno);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ram-corner-del {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--color_principal_dos);
+  color: #fff;
+  border: 2px solid var(--color_principal_cinco);
+  font-size: 0.7rem;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  opacity: 0;
+  transition: opacity 0.15s, transform 0.15s;
+  z-index: 2;
+}
+.ram-corner-del:hover {
+  transform: scale(1.1);
+  background: #b91c2c;
+}
+
+
+.ram-clover-del,
+.ram-petal-del {
+  background: transparent;
+  border: none;
+  color: var(--color_principal_dos);
+  cursor: pointer;
+  font-size: 0.95rem;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+.ram-clover-del:hover,
+.ram-petal-del:hover {
+  background: rgba(215, 38, 61, 0.15);
+}
+
+.ram-clover-petals {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ram-petal-row-wrap,
+.ram-petal-card .cs-petal-row {
+  padding-right: 4px;
+}
+
+.ram-petal-row-wrap .cs-petal-row {
+  flex: 1;
+}
+
+/* Botones de añadir pétalo / decisión */
+.ram-add-petal-btn,
+.ram-add-choice-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  background: transparent;
+  border: 1px dashed rgba(64, 224, 208, 0.35);
+  color: var(--color_principal_tres);
+  padding: 6px;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.ram-add-petal-btn:hover {
+  background: rgba(64, 224, 208, 0.1);
+  border-color: var(--color_principal_tres);
+}
+.ram-add-choice-btn {
+  border-color: rgba(215, 38, 61, 0.4);
+  color: #f87171;
+}
+.ram-add-choice-btn:hover {
+  background: rgba(215, 38, 61, 0.1);
+  border-color: var(--color_principal_dos);
+}
+
+/* ============================================================
+   EDITOR DE CHOICE
+   ============================================================ */
+.choice-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 0;
+}
+
+.choice-count-picker {
+  display: flex;
+  gap: 12px;
+}
+
+.choice-count-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: var(--color_principal_cinco);
+  border: 1px solid rgba(64, 224, 208, 0.15);
+  color: var(--color_principal_uno);
+  padding: 14px 10px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.choice-count-btn:hover {
+  border-color: var(--color_principal_tres);
+}
+.choice-count-btn.active {
+  background: rgba(64, 224, 208, 0.12);
+  border-color: var(--color_principal_tres);
+}
+.choice-count-num {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--color_principal_tres);
+  line-height: 1;
+}
+.choice-count-label {
+  font-size: 0.72rem;
+  color: #8b95a5;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.choice-confirm-btn {
+  align-self: flex-start;
+  background: var(--color_principal_tres);
+  color: var(--color_principal_cuatro);
+  font-weight: 700;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 18px;
+  cursor: pointer;
+}
+.choice-confirm-btn:hover {
+  opacity: 0.88;
+}
+
+.choice-help {
+  font-size: 0.82rem;
+  color: #8b95a5;
+  margin: 8px 0 12px;
+  line-height: 1.5;
+}
+
+.choice-options {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.choice-option-card {
+  border: 1px solid rgba(64, 224, 208, 0.12);
+  border-radius: 10px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.choice-option-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.choice-option-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(64, 224, 208, 0.18);
+  color: var(--color_principal_tres);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.82rem;
+}
+
+.choice-option-head .cs-input {
+  flex: 1;
+}
+
+.choice-option-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.choice-option-target label {
+  font-size: 0.78rem;
+  color: #8b95a5;
+}
+.choice-option-target .cs-input {
+  flex: 1;
+  min-width: 180px;
+}
+.choice-target-hint {
+  color: var(--color_principal_tres);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.choice-option-requires {
+  margin-top: 8px;
+  border-top: 1px dashed rgba(64, 224, 208, 0.15);
+  padding-top: 8px;
+}
+
+.choice-req-toggle {
+  background: transparent;
+  border: none;
+  color: #8b95a5;
+  cursor: pointer;
+  font-size: 0.76rem;
+  padding: 4px 0;
+}
+.choice-req-toggle:hover {
+  color: var(--color_principal_tres);
+}
+
+.choice-req-panel {
+  margin-top: 6px;
+  padding: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.choice-req-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  font-size: 0.76rem;
+  cursor: pointer;
+  color: var(--color_principal_uno);
+}
+
+.choice-req-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.choice-req-tag {
+  font-size: 0.68rem;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: rgba(215, 38, 61, 0.15);
+  color: #f87171;
+  border: 1px solid rgba(215, 38, 61, 0.25);
+}
+
+/* ============================================================
+   PANEL DE RAMILLETE (vista editor)
+   ============================================================ */
+.ram-panel {
+  padding: 24px;
+  max-width: 640px;
+}
+
+.ram-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.ram-panel-hint {
+  font-size: 0.8rem;
+  color: #8b95a5;
+  align-self: center;
+}
