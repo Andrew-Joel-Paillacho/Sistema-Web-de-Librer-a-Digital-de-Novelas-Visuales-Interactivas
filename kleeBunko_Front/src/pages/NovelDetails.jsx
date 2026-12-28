@@ -1,5 +1,5 @@
-import { useEffect, useState, useMemo } from 'react'; // <-- useMemo agregado
-import { Link, useParams, useNavigate, useLocation } from 'react-router-dom'; // <-- useLocation agregado
+import { useEffect, useState, useMemo } from 'react';
+import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
 import DashboardHeader from '../components/DashboardHeader';
 import DashboardFooter from '../components/DashboardFooter';
 import StarRating, { StarIcon } from '../components/StarRating'; 
@@ -58,6 +58,22 @@ const NovelDetail = () => {
   const [myReviewText, setMyReviewText] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
 
+  // Notificación / Confirmación / Prompt personalizado (modal centrado)
+  const [customAlert, setCustomAlert] = useState(null);
+  // { message, type: 'success' | 'error' | 'confirm' | 'prompt', onConfirm?: (val) => void, promptValue?: string }
+
+  const showAlert = (message, type = 'success') => {
+    setCustomAlert({ message, type });
+  };
+
+  const showConfirm = (message, onConfirm) => {
+    setCustomAlert({ message, type: 'confirm', onConfirm });
+  };
+
+  const showPrompt = (message, onConfirm) => {
+    setCustomAlert({ message, type: 'prompt', onConfirm, promptValue: '' });
+  };
+
   const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
   const userRole = storedUser.role || 'reader';
 
@@ -82,7 +98,6 @@ const NovelDetail = () => {
         setNovel(data);
         setReviews(reviewsData);
         
-        // Buscar si el usuario ya tiene una reseña
         const userId = JSON.parse(localStorage.getItem('user'))?.id;
         const existing = reviewsData.find(r => r.user_id === userId);
         if (existing) {
@@ -140,11 +155,9 @@ const NovelDetail = () => {
   const contextMode = useMemo(() => {
     if (userRole === 'reader')  return 'reader';
     if (userRole === 'creator') return 'creator';
-    // dual: depende de dónde vino
     return location.state?.from || 'reader';
   }, [userRole, location.state]);
 
-  // Ruta corregida para creadores
   const backPath = contextMode === 'creator'
     ? '/dashboard/crear'
     : '/dashboard/biblioteca';
@@ -158,7 +171,7 @@ const NovelDetail = () => {
 
   const handleSubmitReview = async (e) => {
     e.preventDefault();
-    if (myRating === 0) return alert('Por favor, selecciona una puntuación de estrellas.');
+    if (myRating === 0) return showAlert('Por favor, selecciona una puntuación de estrellas.', 'error');
     
     setSubmittingReview(true);
     try {
@@ -180,51 +193,57 @@ const NovelDetail = () => {
       setMyReview(savedReview);
       setNovel(prev => ({ ...prev, rating: recalcRating(updatedReviews) }));
     } catch (err) {
-      alert('Error al guardar la reseña: ' + err.message);
+      showAlert('Error al guardar la reseña: ' + err.message, 'error');
     } finally {
       setSubmittingReview(false);
     }
   };
 
-  const handleDeleteReview = async () => {
-    if (!window.confirm('¿Estás seguro de que quieres eliminar tu reseña?')) return;
-    try {
-      await deleteReview(myReview.id);
-      const updatedReviews = reviews.filter(r => r.id !== myReview.id);
-      setReviews(updatedReviews);
-      setMyReview(null);
-      setMyRating(0);
-      setMyReviewText('');
-      setNovel(prev => ({ ...prev, rating: recalcRating(updatedReviews) }));
-    } catch (err) {
-      alert('Error al eliminar la reseña: ' + err.message);
-    }
+  const handleDeleteReview = () => {
+    showConfirm('¿Estás seguro de que quieres eliminar tu reseña?', async () => {
+      setCustomAlert(null);
+      try {
+        await deleteReview(myReview.id);
+        const updatedReviews = reviews.filter(r => r.id !== myReview.id);
+        setReviews(updatedReviews);
+        setMyReview(null);
+        setMyRating(0);
+        setMyReviewText('');
+        setNovel(prev => ({ ...prev, rating: recalcRating(updatedReviews) }));
+      } catch (err) {
+        showAlert('Error al eliminar la reseña: ' + err.message, 'error');
+      }
+    });
   };
 
-  const handleReportNovel = async () => {
-    const reason = window.prompt('¿Por qué quieres reportar esta historia? (Obligatorio)');
-    if (reason === null) return;
-    if (reason.trim() === '') return alert('Debes escribir un motivo para reportar.');
-    
-    try {
-      await reportNovel({ novel_id: novel.id, reason: reason.trim() });
-      alert('Gracias. Tu reporte ha sido enviado.');
-    } catch (err) {
-      alert('Error al reportar: ' + err.message);
-    }
+  const handleReportNovel = () => {
+    showPrompt('¿Por qué quieres reportar esta historia? (Obligatorio)', async (reason) => {
+      if (!reason || reason.trim() === '') {
+        return showAlert('Debes escribir un motivo para reportar.', 'error');
+      }
+      setCustomAlert(null);
+      try {
+        await reportNovel({ novel_id: novel.id, reason: reason.trim() });
+        showAlert('Gracias. Tu reporte ha sido enviado.', 'success');
+      } catch (err) {
+        showAlert('Error al reportar: ' + err.message, 'error');
+      }
+    });
   };
 
-  const handleReportReview = async (reviewId) => {
-    const reason = window.prompt('¿Por qué quieres reportar esta reseña? (Obligatorio)');
-    if (reason === null) return;
-    if (reason.trim() === '') return alert('Debes escribir un motivo para reportar.');
-    
-    try {
-      await reportNovel({ novel_id: novel.id, review_id: reviewId, reason: reason.trim() });
-      alert('Gracias. La reseña ha sido reportada.');
-    } catch (err) {
-      alert('Error al reportar: ' + err.message);
-    }
+  const handleReportReview = (reviewId) => {
+    showPrompt('¿Por qué quieres reportar esta reseña? (Obligatorio)', async (reason) => {
+      if (!reason || reason.trim() === '') {
+        return showAlert('Debes escribir un motivo para reportar.', 'error');
+      }
+      setCustomAlert(null);
+      try {
+        await reportNovel({ novel_id: novel.id, review_id: reviewId, reason: reason.trim() });
+        showAlert('Gracias. La reseña ha sido reportada.', 'success');
+      } catch (err) {
+        showAlert('Error al reportar: ' + err.message, 'error');
+      }
+    });
   };
 
   return (
@@ -555,6 +574,112 @@ const NovelDetail = () => {
       </main>
 
       <FilterPanel open={filterOpen} onClose={() => setFilterOpen(false)} current={{}} onApply={handleFilterApply} />
+
+      {/* MODAL DE NOTIFICACIÓN / CONFIRMACIÓN / PROMPT CENTRADO */}
+      {customAlert && (
+        <div
+          className="admin-modal-overlay"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+          }}
+          onClick={() => setCustomAlert(null)}
+        >
+          <div
+            className="admin-modal"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'var(--color_principal_cinco)',
+              border: '1px solid var(--color_principal_tres)',
+              borderRadius: '12px',
+              padding: '24px 28px',
+              minWidth: '340px',
+              maxWidth: '480px',
+              textAlign: 'center',
+              boxShadow: '0 10px 40px rgba(0,0,0,0.6)',
+            }}
+          >
+            <h3
+              className="admin-modal-title"
+              style={{
+                color: customAlert.type === 'error' ? '#ff8394' : 'var(--color_principal_tres)',
+                marginBottom: '12px',
+              }}
+            >
+              {customAlert.type === 'error'
+                ? 'Error'
+                : customAlert.type === 'confirm'
+                ? 'Confirmar'
+                : customAlert.type === 'prompt'
+                ? 'Reportar'
+                : 'Éxito'}
+            </h3>
+
+            <p style={{ color: 'var(--color_principal_uno)', marginBottom: customAlert.type === 'prompt' ? '12px' : '20px' }}>
+              {customAlert.message}
+            </p>
+
+            {customAlert.type === 'prompt' && (
+              <textarea
+                autoFocus
+                rows={3}
+                value={customAlert.promptValue || ''}
+                onChange={(e) => setCustomAlert(prev => ({ ...prev, promptValue: e.target.value }))}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  background: 'var(--color_principal_cuatro)',
+                  color: 'var(--color_principal_uno)',
+                  border: '1px solid #374151',
+                  marginBottom: '20px',
+                  resize: 'vertical',
+                  fontFamily: 'inherit',
+                }}
+                placeholder="Escribe el motivo aquí..."
+              />
+            )}
+
+            {customAlert.type === 'confirm' || customAlert.type === 'prompt' ? (
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+                <button
+                  className="admin-btn-secondary"
+                  onClick={() => setCustomAlert(null)}
+                  style={{ padding: '10px 24px', borderRadius: '8px' }}
+                >
+                  Cancelar
+                </button>
+                <button
+                  className="admin-btn-primary"
+                  onClick={() => {
+                    if (typeof customAlert.onConfirm === 'function') {
+                      customAlert.onConfirm(customAlert.promptValue || '');
+                    } else {
+                      setCustomAlert(null);
+                    }
+                  }}
+                  style={{ padding: '10px 24px', borderRadius: '8px' }}
+                >
+                  {customAlert.type === 'prompt' ? 'Enviar' : 'Confirmar'}
+                </button>
+              </div>
+            ) : (
+              <button
+                className="admin-btn-primary"
+                onClick={() => setCustomAlert(null)}
+                style={{ padding: '10px 24px', borderRadius: '8px' }}
+              >
+                Aceptar
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -9,6 +9,18 @@ const AdminVisualNovelReader = ({ novelId, initialPosition, onBack, reportReason
   const [error, setError] = useState('');
   const [pos, setPos] = useState({ c: 0, p: 0, t: 0 });
 
+  // Notificación / Prompt personalizado (modal centrado)
+  const [customAlert, setCustomAlert] = useState(null);
+  // { message, type: 'success' | 'error' | 'prompt', onConfirm?: (val) => void, promptValue?: string }
+
+  const showAlert = (message, type = 'success') => {
+    setCustomAlert({ message, type });
+  };
+
+  const showPrompt = (message, onConfirm) => {
+    setCustomAlert({ message, type: 'prompt', onConfirm, promptValue: '' });
+  };
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -45,7 +57,7 @@ const AdminVisualNovelReader = ({ novelId, initialPosition, onBack, reportReason
     } else if (pos.c < novel.clovers.length - 1) {
       setPos((prev) => ({ ...prev, c: prev.c + 1, p: 0, t: 0 }));
     } else {
-      alert('Fin de la historia.');
+      showAlert('Fin de la historia.', 'success');
     }
   };
 
@@ -75,7 +87,6 @@ const AdminVisualNovelReader = ({ novelId, initialPosition, onBack, reportReason
         
         <div className="vn-scene" style={{ backgroundImage: sceneUrl ? `url(${sceneUrl})` : 'none', backgroundColor: sceneUrl ? 'transparent' : '#1a1a2e' }} />
 
-        {/* HEADER CON BOTONES DE ADMIN */}
         <header className="vn-header" onClick={(e) => e.stopPropagation()}>
           
           <div style={{ display: 'flex', gap: '10px' }}>
@@ -89,18 +100,40 @@ const AdminVisualNovelReader = ({ novelId, initialPosition, onBack, reportReason
             <button 
               className="admin-btn-secondary" 
               style={{ padding: '8px 16px', borderRadius: '6px', zIndex: 100 }}
-              onClick={async () => {
-                let reason = reportReason || window.prompt('Motivo de la notificación al creador:');
-                if (!reason) return;
-                try {
-                  await notifyUser({ 
-                    userId: novel.creator_id, 
-                    reason, 
-                    type: 'text', 
-                    novelId: novel.id 
+              onClick={() => {
+                if (reportReason) {
+                  showPrompt('Motivo de la notificación al creador:', async (reason) => {
+                    if (!reason || reason.trim() === '') {
+                      return showAlert('Debes escribir un motivo.', 'error');
+                    }
+                    setCustomAlert(null);
+                    try {
+                      await notifyUser({ 
+                        userId: novel.creator_id, 
+                        reason: reason.trim(), 
+                        type: 'text', 
+                        novelId: novel.id 
+                      });
+                      showAlert('Notificación enviada al creador sobre el texto.', 'success');
+                    } catch (e) { showAlert(e.message, 'error'); }
                   });
-                  alert('Notificación enviada al creador sobre el texto.');
-                } catch (e) { alert(e.message); }
+                } else {
+                  showPrompt('Motivo de la notificación al creador:', async (reason) => {
+                    if (!reason || reason.trim() === '') {
+                      return showAlert('Debes escribir un motivo.', 'error');
+                    }
+                    setCustomAlert(null);
+                    try {
+                      await notifyUser({ 
+                        userId: novel.creator_id, 
+                        reason: reason.trim(), 
+                        type: 'text', 
+                        novelId: novel.id 
+                      });
+                      showAlert('Notificación enviada al creador sobre el texto.', 'success');
+                    } catch (e) { showAlert(e.message, 'error'); }
+                  });
+                }
               }}
             >
               Notificar
@@ -127,6 +160,107 @@ const AdminVisualNovelReader = ({ novelId, initialPosition, onBack, reportReason
         </div>
 
       </div>
+
+      {/* MODAL DE NOTIFICACIÓN / PROMPT CENTRADO */}
+      {customAlert && (
+        <div
+          className="admin-modal-overlay"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+          }}
+          onClick={(e) => { e.stopPropagation(); setCustomAlert(null); }}
+        >
+          <div
+            className="admin-modal"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'var(--color_principal_cinco)',
+              border: '1px solid var(--color_principal_tres)',
+              borderRadius: '12px',
+              padding: '24px 28px',
+              minWidth: '340px',
+              maxWidth: '480px',
+              textAlign: 'center',
+              boxShadow: '0 10px 40px rgba(0,0,0,0.6)',
+            }}
+          >
+            <h3
+              className="admin-modal-title"
+              style={{
+                color: customAlert.type === 'error' ? '#ff8394' : 'var(--color_principal_tres)',
+                marginBottom: '12px',
+              }}
+            >
+              {customAlert.type === 'error' ? 'Error' : customAlert.type === 'prompt' ? 'Notificar' : 'Éxito'}
+            </h3>
+
+            <p style={{ color: 'var(--color_principal_uno)', marginBottom: customAlert.type === 'prompt' ? '12px' : '20px' }}>
+              {customAlert.message}
+            </p>
+
+            {customAlert.type === 'prompt' && (
+              <textarea
+                autoFocus
+                rows={3}
+                value={customAlert.promptValue || ''}
+                onChange={(e) => setCustomAlert(prev => ({ ...prev, promptValue: e.target.value }))}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  background: 'var(--color_principal_cuatro)',
+                  color: 'var(--color_principal_uno)',
+                  border: '1px solid #374151',
+                  marginBottom: '20px',
+                  resize: 'vertical',
+                  fontFamily: 'inherit',
+                }}
+                placeholder="Escribe el motivo aquí..."
+              />
+            )}
+
+            {customAlert.type === 'prompt' ? (
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+                <button
+                  className="admin-btn-secondary"
+                  onClick={() => setCustomAlert(null)}
+                  style={{ padding: '10px 24px', borderRadius: '8px' }}
+                >
+                  Cancelar
+                </button>
+                <button
+                  className="admin-btn-primary"
+                  onClick={() => {
+                    if (typeof customAlert.onConfirm === 'function') {
+                      customAlert.onConfirm(customAlert.promptValue || '');
+                    } else {
+                      setCustomAlert(null);
+                    }
+                  }}
+                  style={{ padding: '10px 24px', borderRadius: '8px' }}
+                >
+                  Enviar
+                </button>
+              </div>
+            ) : (
+              <button
+                className="admin-btn-primary"
+                onClick={() => setCustomAlert(null)}
+                style={{ padding: '10px 24px', borderRadius: '8px' }}
+              >
+                Aceptar
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
     </div>
   );
 };

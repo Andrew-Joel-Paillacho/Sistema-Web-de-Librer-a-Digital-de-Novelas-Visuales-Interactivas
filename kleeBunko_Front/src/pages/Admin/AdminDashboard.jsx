@@ -46,6 +46,18 @@ const AdminDashboard = () => {
   const [adminTarget, setAdminTarget] = useState(null);
   const [fakeReportModal, setFakeReportModal] = useState(null);
 
+  // Notificación / Confirmación personalizada (modal centrado)
+  const [customAlert, setCustomAlert] = useState(null);
+  // { message, type: 'success' | 'error' | 'confirm', onConfirm?: () => void }
+
+  const showAlert = (message, type = 'success') => {
+    setCustomAlert({ message, type });
+  };
+
+  const showConfirm = (message, onConfirm) => {
+    setCustomAlert({ message, type: 'confirm', onConfirm });
+  };
+
   // Estados Admin
   const [admins, setAdmins] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -65,7 +77,7 @@ const AdminDashboard = () => {
   const [passwordForm, setPasswordForm] = useState({currentPassword: '', newPassword: '', confirmNewPassword: '',});
   const [showPasswords, setShowPasswords] = useState({ currentPassword: false, newPassword: false, confirmNewPassword: false, createPassword: false, createConfirm: false,});
 
-  // Estados Reportes y Cola (¡AQUÍ ESTABAN LOS QUE FALTABAN!)
+  // Estados Reportes y Cola
   const [reports, setReports] = useState([]);
   const [reviewQueue, setReviewQueue] = useState([]);
   const [statsReports, setStatsReports] = useState([]); 
@@ -201,8 +213,8 @@ const AdminDashboard = () => {
   const handleReviewClick = async (reportId) => {
     try {
       await sendToReview(reportId);
-      fetchReports(); // Recarga la lista de reportes para que desaparezca el que tomamos
-    } catch (err) { alert(err.message); }
+      fetchReports();
+    } catch (err) { showAlert(err.message, 'error'); }
   };
 
   const handleResolve = async (reportId, action, duration = null) => {
@@ -210,8 +222,8 @@ const AdminDashboard = () => {
       await resolveReportAction(reportId, { action, duration });
       setBlockModalOpen(null);
       setActionMenuOpen(null);
-      fetchReviews(); // Recarga la cola para que desaparezca el que resolvimos
-    } catch (err) { alert(err.message); }
+      fetchReviews();
+    } catch (err) { showAlert(err.message, 'error'); }
   };
 
   const openReportedContent = (report) => {
@@ -227,12 +239,12 @@ const AdminDashboard = () => {
       textPosition: report.text_position || null,
       reportReason: report.reason, 
       reporterId: report.reporter?.id,
-      reportId: report.id // <-- AGREGADO AQUÍ
+      reportId: report.id
     });
   };
 
   const handleActionSubmit = async (duration = null) => {
-    if (!actionReason.trim()) return alert('Debes escribir un motivo.');
+    if (!actionReason.trim()) return showAlert('Debes escribir un motivo.', 'error');
     try {
       await resolveReportAction(actionModal.reportId, {
         actionType: actionModal.actionType,
@@ -240,14 +252,13 @@ const AdminDashboard = () => {
         reason: actionReason,
         duration
       });
-      alert('Acción aplicada con éxito.');
+      showAlert('Acción aplicada con éxito.', 'success');
       setActionModal(null);
       setActionReason('');
       setActionMenuOpen(null);
 
-      // ESTO HACE QUE DESAPAREZCA DE LA VISTA
       setReviewQueue(prev => prev.filter(item => item.reports.id !== actionModal.reportId));
-    } catch (err) { alert(err.message); }
+    } catch (err) { showAlert(err.message, 'error'); }
   };
 
   const openDirectAction = async (config) => {
@@ -258,15 +269,9 @@ const AdminDashboard = () => {
     setIsLoadingReports(true);
 
     try {
-      let query = supabaseAdmin.from('reports'); // Si usas un cliente de Supabase en el front, o haz un fetch a un endpoint de reportes
-      // Como no tenemos supabase en el front, haremos un fetch rápido al backend (puedes usar getReports si te trae todos, o crear un endpoint filtrado)
-      // Para este ejemplo, filtraremos en el cliente desde los reportes que ya tenemos cargados en el estado `reports` (aunque no estén en cola, si están sin_accion aparecerán)
-      
-      // ¡MEJOR OPCIÓN! Usaremos los reportes que ya tenemos en el estado, o haremos un fetch rápido.
       const res = await getReports(); 
       const allReports = res.reports || [];
       
-      // Filtrar los que correspondan a esta novela/usuario/review
       const filtered = allReports.filter(r => {
         if (config.novelId && r.novel_id === config.novelId) return true;
         if (config.reviewId && r.review_id === config.reviewId) return true;
@@ -275,7 +280,6 @@ const AdminDashboard = () => {
       });
 
       setRelatedReports(filtered);
-      // Seleccionar todos por defecto
       setSelectedReports(filtered.map(r => r.id));
     } catch (e) {
       console.error(e);
@@ -285,7 +289,7 @@ const AdminDashboard = () => {
   };
 
   const handleDirectActionSubmit = async (duration = null) => {
-    if (!actionReason.trim()) return alert('Debes escribir un motivo.');
+    if (!actionReason.trim()) return showAlert('Debes escribir un motivo.', 'error');
     try {
       await resolveDirectAction({
         actionType: actionModal.actionType,
@@ -296,19 +300,14 @@ const AdminDashboard = () => {
         duration,
         reportIds: selectedReports
       });
-      alert('Acción aplicada con éxito.');
+      showAlert('Acción aplicada con éxito.', 'success');
       setActionModal(null);
       
-      // ACTUALIZAR LAS VISTAS PARA QUE SE REFLEJE EL CAMBIO
       if (activeTab === 'users') fetchUsers();
       if (activeTab === 'reports') fetchReports();
       if (activeTab === 'review') fetchReviews();
-      if (activeTab === 'activity' || isMaster) fetchActivity(); // <-- Recarga la actividad
-      
-      if (activeTab === 'catalog') {
-        // Si estás en catálogo, puedes forzar un reload o esperar a que el usuario navegue
-      }
-    } catch (err) { alert(err.message); }
+      if (activeTab === 'activity' || isMaster) fetchActivity();
+    } catch (err) { showAlert(err.message, 'error'); }
   };
 
   const togglePassword = (field) => {
@@ -367,7 +366,6 @@ const AdminDashboard = () => {
     try {
       setLoading(true);
 
-      // 1) actualizar info
       const res = await updateAdminProfile(infoForm);
       const updatedUser = {
         ...user,
@@ -378,7 +376,6 @@ const AdminDashboard = () => {
       localStorage.setItem('user', JSON.stringify(updatedUser));
       setUser(updatedUser);
 
-      // 2) contraseña si se marcó el checkbox
       if (changePassword) {
         await changeAdminPassword({
           currentPassword: passwordForm.currentPassword,
@@ -398,20 +395,24 @@ const AdminDashboard = () => {
     }
   };
 
-  const handleBlock = async (id, currentStatus) => {
-    if (!confirm(`¿${currentStatus ? 'Desbloquear' : 'Bloquear'} a este administrador?`)) return;
-    try {
-      await blockAdmin(id, !currentStatus);
-      fetchAdmins();
-    } catch (err) { alert(err.message); }
+  const handleBlock = (id, currentStatus) => {
+    showConfirm(`¿${currentStatus ? 'Desbloquear' : 'Bloquear'} a este administrador?`, async () => {
+      setCustomAlert(null);
+      try {
+        await blockAdmin(id, !currentStatus);
+        fetchAdmins();
+      } catch (err) { showAlert(err.message, 'error'); }
+    });
   };
 
-  const handleDelete = async (id) => {
-    if (!confirm('¿Eliminar permanentemente a este administrador? Esta acción no se puede deshacer.')) return;
-    try {
-      await deleteAdmin(id);
-      fetchAdmins();
-    } catch (err) { alert(err.message); }
+  const handleDelete = (id) => {
+    showConfirm('¿Eliminar permanentemente a este administrador? Esta acción no se puede deshacer.', async () => {
+      setCustomAlert(null);
+      try {
+        await deleteAdmin(id);
+        fetchAdmins();
+      } catch (err) { showAlert(err.message, 'error'); }
+    });
   };
 
   const availableMenu = MENU_ITEMS.filter(item => item.roles.includes(user.role));
@@ -422,7 +423,6 @@ const AdminDashboard = () => {
     return { text: 'Novela', className: 'badge-novel' };
   };
 
-  // Calcular estadísticas de novelas
   const novelStats = useMemo(() => {
     const stats = {};
     
@@ -440,20 +440,16 @@ const AdminDashboard = () => {
         };
       }
 
-      // Sumamos 1 al contador de reportes para esta novela
       stats[novelId].reportsCount += 1;
     });
 
-    // Convertir a array, ordenar por total de quejas (reportes + reseñas)
     return Object.values(stats)
       .sort((a, b) => b.reportsCount - a.reportsCount) 
       .slice(0, 10);
   }, [statsReports]);
 
-  // Calcular el valor máximo para escalar las barras de la gráfica
   const maxStatValue = Math.max(...novelStats.map(s => Math.max(s.reportsCount, s.reviewsCount)), 1);
 
-  // Componente de la tarjeta de reporte
   const ReportCard = ({ report, isQueue, actionTaken }) => {
     const badge = getReportBadge(report);
     const date = new Date(report.created_at).toLocaleDateString('es-ES', {
@@ -466,7 +462,6 @@ const AdminDashboard = () => {
       <div className="report-card">
         <span className={`report-badge ${badge.className}`}>{badge.text}</span>
 
-        {/* NUEVO: Portada y Título a la par */}
         <div className="report-card-top">
           <div
             className="report-cover"
@@ -490,7 +485,6 @@ const AdminDashboard = () => {
           </div>
         </div>
 
-        {/* Datos de quién reporta / quién es reportado */}
         <div className="report-users-grid">
           <div className="report-user-box">
             <span className="report-user-role">Reporta</span>
@@ -519,7 +513,6 @@ const AdminDashboard = () => {
           </div>
         </div>
 
-        {/* Motivo y botones */}
         <div className="report-footer-row">
           <div className="report-reason-box">
             <span className="report-reason-label">Motivo:</span>
@@ -548,7 +541,6 @@ const AdminDashboard = () => {
 
                   {actionMenuOpen === report.id && (
                     <div className="action-menu">
-                      {/* Si hay Creador y Reportero, damos a elegir */}
                       <div style={{ padding: '8px 12px', fontSize: '0.7rem', color: '#9aa3af', fontWeight: 'bold' }}>
                         ¿A quién actuar?
                       </div>
@@ -565,7 +557,6 @@ const AdminDashboard = () => {
                         Bloquear Reportero
                       </button>
                       
-                      {/* Solo si es una reseña */}
                       {report.review_id && (
                         <>
                           <div style={{ height: '1px', background: '#374151', margin: '4px 0' }} />
@@ -585,7 +576,6 @@ const AdminDashboard = () => {
     );
   };
 
-  // Componente Mini Tarjeta para el Dashboard
   const MiniReportCard = ({ report }) => {
     const badge = getReportBadge(report);
     return (
@@ -613,7 +603,6 @@ const AdminDashboard = () => {
       aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
     >
       {visible ? (
-        // ojo tachado
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"
           fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
@@ -621,7 +610,6 @@ const AdminDashboard = () => {
           <line x1="1" y1="1" x2="23" y2="23" />
         </svg>
       ) : (
-        // ojo abierto
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"
           fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
@@ -712,20 +700,17 @@ const AdminDashboard = () => {
                 </div>
               )}
 
-              {/* --- GRÁFICA Y TABLA DE NOVELAS REPORTADAS --- */}
               {statsReports.length > 0 && (
                 <div className="dashboard-section" style={{ marginTop: '20px' }}>
                   <div className="dashboard-section-header">
                     <h3 className="dashboard-section-title">Novelas con más infracciones</h3>
                   </div>
                   
-                  {/* Gráfica de Barras */}
                   <div className="admin-chart-container">
                     {novelStats.map(novel => (
                       <div key={`chart-${novel.id}`} className="chart-row">
                         <span className="chart-label" title={novel.title}>{novel.title}</span>
                         <div className="chart-bars">
-                          {/* Barra Turquesa (Reseñas) */}
                           <div className="chart-bar-wrapper">
                             <div 
                               className="chart-bar bar-turquoise" 
@@ -733,7 +718,6 @@ const AdminDashboard = () => {
                             ></div>
                             <span className="chart-value">{novel.reviewsCount}</span>
                           </div>
-                          {/* Barra Roja (Reportes) */}
                           <div className="chart-bar-wrapper">
                             <div 
                               className="chart-bar bar-red" 
@@ -746,7 +730,6 @@ const AdminDashboard = () => {
                     ))}
                   </div>
 
-                  {/* Tabla Resumen Tipo Matriz */}
                   <div className="admin-table-container" style={{ marginTop: '10px', overflowX: 'auto' }}>
                     <table className="admin-table stat-table">
                       <thead>
@@ -795,7 +778,6 @@ const AdminDashboard = () => {
                 </div>
               )}
 
-              {/* --- COLAS DE REVISIÓN --- */}
               <div className="dashboard-section">
                 <div className="dashboard-section-header">
                   <h3 className="dashboard-section-title">En tu Cola de Revisión</h3>
@@ -819,7 +801,6 @@ const AdminDashboard = () => {
                 )}
               </div>
 
-              {/* --- REPORTES NUEVOS --- */}
               <div className="dashboard-section">
                 <div className="dashboard-section-header">
                   <h3 className="dashboard-section-title">Reportes Recientes</h3>
@@ -1060,7 +1041,7 @@ const AdminDashboard = () => {
             </div>
           )}
 
-          {/* --- TAB: ACTIVIDAD ADMINISTRATIVA (Solo Master) --- */}
+          {/* --- TAB: ACTIVIDAD ADMINISTRATIVA --- */}
           {activeTab === 'activity' && isMaster && (
             <div className="admin-tab-content">
 
@@ -1070,18 +1051,18 @@ const AdminDashboard = () => {
                 </div>
                 <button
                   className="admin-btn-primary"
-                  onClick={async () => {
-                    if (!confirm('Se archivará la actividad y los reportes resueltos del MES ANTERIOR en el bucket. ¿Continuar?')) return;
-                    try {
-                      const res = await archiveAllData();
-                      alert(res.message); // Mostrará el mensaje unificado del backend
-                      
-                      // Recargamos ambas vistas para que se refleje la limpieza
-                      fetchActivity();
-                      fetchReports(); 
-                    } catch (e) { 
-                      alert(e.message); 
-                    }
+                  onClick={() => {
+                    showConfirm('Se archivará la actividad y los reportes resueltos del MES ANTERIOR en el bucket. ¿Continuar?', async () => {
+                      setCustomAlert(null);
+                      try {
+                        const res = await archiveAllData();
+                        showAlert(res.message, 'success');
+                        fetchActivity();
+                        fetchReports(); 
+                      } catch (e) { 
+                        showAlert(e.message, 'error'); 
+                      }
+                    });
                   }}
                 >
                   Guardar y Limpiar Historial
@@ -1113,12 +1094,10 @@ const AdminDashboard = () => {
                         
                         const isPending = act.accion_tomada === 'en_revision';
                         
-                        // Traducir el tipo de reporte
                         const typeText = act.report_type === 'reseña' ? 'Reseña' : 
                                         act.report_type === 'texto' ? 'Texto' : 
                                         act.report_type === 'acción directa' ? 'Acción Directa' : 'Novela';
 
-                        // Extraer el username del texto guardado (ej: "Bloqueado (@usuario) (1 Mes)")
                         let affectedUser = '—';
                         let cleanAction = act.accion_tomada;
                         
@@ -1126,7 +1105,6 @@ const AdminDashboard = () => {
                           const match = act.accion_tomada.match(/\(@([^)]+)\)/);
                           if (match) {
                             affectedUser = `@${match[1]}`;
-                            // Limpiamos el texto de la acción para que no se repita el nombre
                             cleanAction = act.accion_tomada.replace(`(@${match[1]})`, '').trim();
                           }
                         }
@@ -1245,7 +1223,6 @@ const AdminDashboard = () => {
                   />
                 </div>
 
-                {/* Checkbox cambiar contraseña */}
                 <label className="admin-checkbox-row">
                   <input
                     type="checkbox"
@@ -1377,7 +1354,6 @@ const AdminDashboard = () => {
               Selecciona la duración del bloqueo.
             </p>
 
-            {/* NUEVO: motivo */}
             <div className="admin-form-group" style={{ marginBottom: '16px' }}>
               <label>Motivo del bloqueo</label>
               <textarea
@@ -1459,9 +1435,9 @@ const AdminDashboard = () => {
                       reason: `Advertencia por reporte falso: ${fakeReportModal.reason}`,
                       type: 'report'
                     });
-                    alert('Notificación enviada al usuario.');
+                    showAlert('Notificación enviada al usuario.', 'success');
                     setFakeReportModal(null);
-                  } catch (e) { alert(e.message); }
+                  } catch (e) { showAlert(e.message, 'error'); }
                 }}
               >
                 Notificar al Reportero
@@ -1495,7 +1471,6 @@ const AdminDashboard = () => {
               />
             </div>
 
-            {/* LISTA DE REPORTES RELACIONADOS */}
             <div style={{ marginTop: '20px' }}>
               <p style={{ fontSize: '0.85rem', color: '#9aa3af', marginBottom: '8px' }}>Reportes asociados (selecciona cuáles resolver):</p>
               {isLoadingReports ? (
@@ -1546,6 +1521,80 @@ const AdminDashboard = () => {
                   Confirmar Acción
                 </button>
               </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE NOTIFICACIÓN / CONFIRMACIÓN CENTRADO */}
+      {customAlert && (
+        <div
+          className="admin-modal-overlay"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+          }}
+          onClick={() => setCustomAlert(null)}
+        >
+          <div
+            className="admin-modal"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'var(--color_principal_cinco)',
+              border: '1px solid var(--color_principal_tres)',
+              borderRadius: '12px',
+              padding: '24px 28px',
+              minWidth: '320px',
+              maxWidth: '480px',
+              textAlign: 'center',
+              boxShadow: '0 10px 40px rgba(0,0,0,0.6)',
+            }}
+          >
+            <h3
+              className="admin-modal-title"
+              style={{
+                color: customAlert.type === 'error' ? '#ff8394' : 'var(--color_principal_tres)',
+                marginBottom: '12px',
+              }}
+            >
+              {customAlert.type === 'error' ? 'Error' : customAlert.type === 'confirm' ? 'Confirmar' : 'Éxito'}
+            </h3>
+            <p style={{ color: 'var(--color_principal_uno)', marginBottom: '20px' }}>
+              {customAlert.message}
+            </p>
+
+            {customAlert.type === 'confirm' ? (
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+                <button
+                  className="admin-btn-secondary"
+                  onClick={() => setCustomAlert(null)}
+                  style={{ padding: '10px 24px', borderRadius: '8px' }}
+                >
+                  Cancelar
+                </button>
+                <button
+                  className="admin-btn-primary"
+                  onClick={() => {
+                    if (typeof customAlert.onConfirm === 'function') customAlert.onConfirm();
+                  }}
+                  style={{ padding: '10px 24px', borderRadius: '8px' }}
+                >
+                  Confirmar
+                </button>
+              </div>
+            ) : (
+              <button
+                className="admin-btn-primary"
+                onClick={() => setCustomAlert(null)}
+                style={{ padding: '10px 24px', borderRadius: '8px' }}
+              >
+                Aceptar
+              </button>
             )}
           </div>
         </div>

@@ -56,7 +56,6 @@ const getChoiceClover = (ram) =>
 
 const findRamillete = (ramilletes, id) => ramilletes.find((r) => r.id === id);
 
-// Posición inicial dentro de un ramillete: primer trébol normal, primer pétalo, primer texto
 const initialPosInRam = (ram) => {
   const normals = getNormalClovers(ram);
   if (normals.length > 0) {
@@ -74,14 +73,30 @@ const BranchedReader = ({ novel }) => {
 
   const ramilletes = novel.ramilletes || [];
 
+  // Notificación / Confirmación / Prompt personalizado (modal centrado)
+  const [customAlert, setCustomAlert] = useState(null);
+  // { message, type: 'success' | 'error' | 'confirm' | 'prompt', onConfirm?: (val) => void, promptValue?: string }
+
+  const showAlert = (message, type = 'success') => {
+    setCustomAlert({ message, type });
+  };
+
+  const showConfirm = (message, onConfirm) => {
+    setCustomAlert({ message, type: 'confirm', onConfirm });
+  };
+
+  const showPrompt = (message, onConfirm) => {
+    setCustomAlert({ message, type: 'prompt', onConfirm, promptValue: '' });
+  };
+
   // Estado principal
   const [state, setState] = useState({
     ramilleteId: null,
-    cloverId: null,     // clover normal actual (o null si estamos en el choice)
+    cloverId: null,
     petalId: null,
     textId: null,
-    decisions: [],      // [{ clover_id, petal_id }]
-    requirements: [],   // [{ clover_id, petal_id }]
+    decisions: [],
+    requirements: [],
   });
 
   const [initialized, setInitialized] = useState(false);
@@ -102,7 +117,6 @@ const BranchedReader = ({ novel }) => {
     if (u) setUser(JSON.parse(u));
   }, []);
 
-  // Inicialización por URL
   useEffect(() => {
     if (initialized) return;
     const params = new URLSearchParams(location.search);
@@ -111,8 +125,7 @@ const BranchedReader = ({ novel }) => {
     const pId = params.get('p');
     const tId = params.get('t');
 
-    const main =
-      ramilletes.find((r) => r.isMain) || ramilletes[0];
+    const main = ramilletes.find((r) => r.isMain) || ramilletes[0];
 
     let startRamillete = main;
     if (rId) {
@@ -122,7 +135,6 @@ const BranchedReader = ({ novel }) => {
 
     if (startRamillete) {
       const init = initialPosInRam(startRamillete);
-      // Si la URL especifica cloverId/petalId dentro de ese ramillete, lo respetamos
       let cloverId = init.cloverId;
       let petalId = init.petalId;
       let textId = init.textId;
@@ -149,7 +161,6 @@ const BranchedReader = ({ novel }) => {
     setInitialized(true);
   }, [initialized, location.search, ramilletes]);
 
-  // Datos derivados
   const currentRamillete = useMemo(
     () => findRamillete(ramilletes, state.ramilleteId),
     [ramilletes, state.ramilleteId]
@@ -180,18 +191,13 @@ const BranchedReader = ({ novel }) => {
     [currentPetal, state.textId]
   );
 
-  // Progreso: % de ramilletes visitados + decisions tomadas
   const progressPercent = useMemo(() => {
     if (!ramilletes.length) return 0;
-    // Contamos: ramilletes visitados (los decisions + actual)
     const visited = new Set([state.ramilleteId]);
-    // No podemos saber todos los visitados sin tracking, usamos decisions.length + 1
-    // Progreso simple: decisions tomadas / máximo aproximado (ramilletes-1)
     const approxMax = Math.max(1, ramilletes.length - 1);
     return Math.min(100, Math.round((state.decisions.length / approxMax) * 100));
   }, [ramilletes, state.ramilleteId, state.decisions]);
 
-  // Guardar continuar leyendo en cada cambio
   useEffect(() => {
     if (!initialized || !currentRamillete) return;
     const payload = {
@@ -207,7 +213,6 @@ const BranchedReader = ({ novel }) => {
     saveContinueReading(payload).catch(() => {});
   }, [state, initialized, currentRamillete, novel.id, progressPercent]);
 
-  // Detectar si hay cambios no guardados (para prompt al salir)
   useEffect(() => {
     if (!initialized) return;
     const snapshot = JSON.stringify({
@@ -222,23 +227,19 @@ const BranchedReader = ({ novel }) => {
     setDirty(snapshot !== lastSavedSnapshot);
   }, [state, initialized, lastSavedSnapshot]);
 
-  // Auto-fin si llegamos a ramillete sin contenido ni choice
   useEffect(() => {
     if (!initialized || !currentRamillete) return;
-    if (state.cloverId) return; // tenemos contenido
+    if (state.cloverId) return;
     const hasChoice = !!choiceClover;
     if (!hasChoice && currentRamillete.isEnd) {
       handleFinishNovel();
     } else if (!hasChoice && !currentRamillete.isEnd && currentRamillete.nextRamillete) {
-      // saltar al siguiente ramillete
       jumpToRamillete(currentRamillete.nextRamillete);
     } else if (!hasChoice && !currentRamillete.isEnd && !currentRamillete.nextRamillete) {
-      // ramillete vacío sin salida → fin
       handleFinishNovel();
     }
   }, [initialized, currentRamillete, choiceClover, state.cloverId]);
 
-  // ---- Lógica de navegación ----
   const jumpToRamillete = (ramId) => {
     const ram = findRamillete(ramilletes, ramId);
     if (!ram) {
@@ -267,7 +268,6 @@ const BranchedReader = ({ novel }) => {
       return;
     }
 
-    // Siguiente pétalo dentro del mismo trébol
     const idxP = currentClover.petals.findIndex((p) => p.id === state.petalId);
     const nextP = currentClover.petals[idxP + 1];
     if (nextP) {
@@ -279,7 +279,6 @@ const BranchedReader = ({ novel }) => {
       return;
     }
 
-    // Siguiente trébol normal
     const idxC = normalClovers.findIndex((c) => c.id === state.cloverId);
     const nextC = normalClovers[idxC + 1];
     if (nextC) {
@@ -293,24 +292,20 @@ const BranchedReader = ({ novel }) => {
       return;
     }
 
-    // Fin de los tréboles normales → ¿hay choice?
     if (choiceClover) {
       setShowingChoice(true);
       return;
     }
 
-    // No hay choice → nextRamillete
     if (currentRamillete.nextRamillete) {
       jumpToRamillete(currentRamillete.nextRamillete);
       return;
     }
 
-    // Fin de ruta
     handleFinishNovel();
   };
 
   const handleChooseOption = (option) => {
-    // Añadir a decisions + requirements
     const decision = {
       clover_id: choiceClover.id,
       petal_id: option.id,
@@ -318,7 +313,6 @@ const BranchedReader = ({ novel }) => {
     const newDecisions = [...state.decisions, decision];
     const newRequirements = [...state.requirements, decision];
 
-    // ¿Tiene target?
     if (option.target) {
       const targetRam = findRamillete(ramilletes, option.target);
       if (targetRam) {
@@ -336,7 +330,6 @@ const BranchedReader = ({ novel }) => {
       }
     }
 
-    // Sin target → fin de ruta
     setState((s) => ({
       ...s,
       decisions: newDecisions,
@@ -350,7 +343,7 @@ const BranchedReader = ({ novel }) => {
     setIsFinished(true);
     try {
       await finishNovel(novel.id);
-      alert('¡Has completado esta ruta de la historia!');
+      showAlert('¡Has completado esta ruta de la historia!', 'success');
       navigate(`/dashboard/leer/${novel.id}`, { state: location.state });
     } catch (e) {
       console.error(e);
@@ -358,12 +351,11 @@ const BranchedReader = ({ novel }) => {
     }
   };
 
-  // ---- Slots ----
   const handleLoadSlot = (saveData) => {
     const ramId = saveData.ramillete_id;
     const ram = findRamillete(ramilletes, ramId);
     if (!ram) {
-      alert('La partida guardada apunta a un ramillete que ya no existe.');
+      showAlert('La partida guardada apunta a un ramillete que ya no existe.', 'error');
       return;
     }
     const normals = getNormalClovers(ram);
@@ -383,7 +375,6 @@ const BranchedReader = ({ novel }) => {
         }
       }
     }
-    // Si no se encontró, usar posición inicial del ramillete
     if (!cloverId) {
       const init = initialPosInRam(ram);
       cloverId = init.cloverId;
@@ -431,55 +422,60 @@ const BranchedReader = ({ novel }) => {
       setLastSavedSnapshot(snapshotRef.current);
       setDirty(false);
     } catch (err) {
-      alert('Error al guardar: ' + err.message);
+      showAlert('Error al guardar: ' + err.message, 'error');
     }
   };
 
-  const handleDeleteSlot = async (slotNum) => {
-    if (!window.confirm('¿Estás seguro de que quieres eliminar esta partida guardada?')) return;
-    try {
-      const res = await deleteGameSlot(currentPage, slotNum);
-      setSavesData(res.savesData.saves || {});
-    } catch (err) {
-      alert('Error al eliminar: ' + err.message);
-    }
+  const handleDeleteSlot = (slotNum) => {
+    showConfirm('¿Estás seguro de que quieres eliminar esta partida guardada?', async () => {
+      setCustomAlert(null);
+      try {
+        const res = await deleteGameSlot(currentPage, slotNum);
+        setSavesData(res.savesData.saves || {});
+      } catch (err) {
+        showAlert('Error al eliminar: ' + err.message, 'error');
+      }
+    });
   };
 
   const handleExit = () => {
     if (dirty) {
-      if (
-        !window.confirm(
-          'No has guardado tu partida en ninguna ranura. Si sales ahora perderás tus decisiones y tu progreso. ¿Salir de todas formas?'
-        )
-      ) {
-        return;
-      }
+      showConfirm(
+        'No has guardado tu partida en ninguna ranura. Si sales ahora perderás tus decisiones y tu progreso. ¿Salir de todas formas?',
+        () => {
+          setCustomAlert(null);
+          navigate(`/dashboard/leer/${novel.id}`, { state: location.state });
+        }
+      );
+      return;
     }
     navigate(`/dashboard/leer/${novel.id}`, { state: location.state });
   };
 
-  const handleReportText = async () => {
-    const reason = window.prompt('¿Por qué reportas este texto? (Obligatorio)');
-    if (reason === null) return;
-    if (reason.trim() === '') return alert('Debes escribir un motivo para reportar.');
-    try {
-      await reportNovel({
-        novel_id: novel.id,
-        text_position: {
-          ramillete: state.ramilleteId,
-          c: state.cloverId,
-          p: state.petalId,
-          t: state.textId,
-        },
-        reason: reason.trim(),
-      });
-      alert('Texto reportado con éxito.');
-    } catch (err) {
-      alert('Error al reportar: ' + err.message);
-    }
+  const handleReportText = () => {
+    showPrompt('¿Por qué reportas este texto? (Obligatorio)', async (reason) => {
+      if (!reason || reason.trim() === '') {
+        return showAlert('Debes escribir un motivo para reportar.', 'error');
+      }
+      setCustomAlert(null);
+      try {
+        await reportNovel({
+          novel_id: novel.id,
+          text_position: {
+            ramillete: state.ramilleteId,
+            c: state.cloverId,
+            p: state.petalId,
+            t: state.textId,
+          },
+          reason: reason.trim(),
+        });
+        showAlert('Texto reportado con éxito.', 'success');
+      } catch (err) {
+        showAlert('Error al reportar: ' + err.message, 'error');
+      }
+    });
   };
 
-  // ---- Personajes y escena ----
   const sceneCharacters = useMemo(() => {
     if (!currentText) return [];
     return (currentText.characters || [])
@@ -506,7 +502,6 @@ const BranchedReader = ({ novel }) => {
       ? `vn-characters vn-characters--${sceneCharacters.length}`
       : 'vn-characters';
 
-  // ---- Requisitos: ¿opción bloqueada? ----
   const isOptionLocked = (option) => {
     if (!option.requires || option.requires.length === 0) return false;
     return option.requires.some((req) => {
@@ -531,7 +526,6 @@ const BranchedReader = ({ novel }) => {
     <div
       className="vn-reader"
       onClick={(e) => {
-        // Solo avanzar si no estábamos pulsando un botón de opción
         if (showingChoice) return;
         advance();
       }}
@@ -579,7 +573,6 @@ const BranchedReader = ({ novel }) => {
         </div>
       )}
 
-      {/* Texto normal */}
       {!showingChoice && (
         <div className={`vn-text-container ${speakerLabel ? 'has-name' : ''}`}>
           {speakerLabel && <div className="vn-name-box">{speakerLabel}</div>}
@@ -590,7 +583,6 @@ const BranchedReader = ({ novel }) => {
         </div>
       )}
 
-      {/* Panel de decisión */}
       {showingChoice && choiceClover && (
         <div
           className="vn-choice-panel"
@@ -629,7 +621,6 @@ const BranchedReader = ({ novel }) => {
         </div>
       )}
 
-      {/* Sidebar */}
       <div
         className={`vn-sidebar ${sidebarOpen ? 'open' : ''}`}
         onClick={(e) => e.stopPropagation()}
@@ -753,6 +744,112 @@ const BranchedReader = ({ novel }) => {
               <button type="button" onClick={() => setOverwritePending(null)}>Cancelar</button>
               <button type="button" className="primary" onClick={() => handleSaveSlot(overwritePending, true)}>Sobrescribir</button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE NOTIFICACIÓN / CONFIRMACIÓN / PROMPT CENTRADO */}
+      {customAlert && (
+        <div
+          className="admin-modal-overlay"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+          }}
+          onClick={(e) => { e.stopPropagation(); setCustomAlert(null); }}
+        >
+          <div
+            className="admin-modal"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'var(--color_principal_cinco)',
+              border: '1px solid var(--color_principal_tres)',
+              borderRadius: '12px',
+              padding: '24px 28px',
+              minWidth: '340px',
+              maxWidth: '480px',
+              textAlign: 'center',
+              boxShadow: '0 10px 40px rgba(0,0,0,0.6)',
+            }}
+          >
+            <h3
+              className="admin-modal-title"
+              style={{
+                color: customAlert.type === 'error' ? '#ff8394' : 'var(--color_principal_tres)',
+                marginBottom: '12px',
+              }}
+            >
+              {customAlert.type === 'error'
+                ? 'Error'
+                : customAlert.type === 'confirm'
+                ? 'Confirmar'
+                : customAlert.type === 'prompt'
+                ? 'Reportar'
+                : 'Éxito'}
+            </h3>
+
+            <p style={{ color: 'var(--color_principal_uno)', marginBottom: customAlert.type === 'prompt' ? '12px' : '20px' }}>
+              {customAlert.message}
+            </p>
+
+            {customAlert.type === 'prompt' && (
+              <textarea
+                autoFocus
+                rows={3}
+                value={customAlert.promptValue || ''}
+                onChange={(e) => setCustomAlert(prev => ({ ...prev, promptValue: e.target.value }))}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  background: 'var(--color_principal_cuatro)',
+                  color: 'var(--color_principal_uno)',
+                  border: '1px solid #374151',
+                  marginBottom: '20px',
+                  resize: 'vertical',
+                  fontFamily: 'inherit',
+                }}
+                placeholder="Escribe el motivo aquí..."
+              />
+            )}
+
+            {customAlert.type === 'confirm' || customAlert.type === 'prompt' ? (
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+                <button
+                  className="admin-btn-secondary"
+                  onClick={() => setCustomAlert(null)}
+                  style={{ padding: '10px 24px', borderRadius: '8px' }}
+                >
+                  Cancelar
+                </button>
+                <button
+                  className="admin-btn-primary"
+                  onClick={() => {
+                    if (typeof customAlert.onConfirm === 'function') {
+                      customAlert.onConfirm(customAlert.promptValue || '');
+                    } else {
+                      setCustomAlert(null);
+                    }
+                  }}
+                  style={{ padding: '10px 24px', borderRadius: '8px' }}
+                >
+                  {customAlert.type === 'prompt' ? 'Enviar' : 'Confirmar'}
+                </button>
+              </div>
+            ) : (
+              <button
+                className="admin-btn-primary"
+                onClick={() => setCustomAlert(null)}
+                style={{ padding: '10px 24px', borderRadius: '8px' }}
+              >
+                Aceptar
+              </button>
+            )}
           </div>
         </div>
       )}

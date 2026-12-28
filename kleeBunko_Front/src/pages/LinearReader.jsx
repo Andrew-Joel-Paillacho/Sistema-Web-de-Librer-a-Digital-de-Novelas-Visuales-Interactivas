@@ -54,6 +54,22 @@ const LinearReader = ({ novel }) => {
   const [isFinished, setIsFinished] = useState(false);
   const [user, setUser] = useState({ nombre: '', email: '' });
 
+  // Notificación / Confirmación / Prompt personalizado (modal centrado)
+  const [customAlert, setCustomAlert] = useState(null);
+  // { message, type: 'success' | 'error' | 'confirm' | 'prompt', onConfirm?: (val) => void, promptValue?: string }
+
+  const showAlert = (message, type = 'success') => {
+    setCustomAlert({ message, type });
+  };
+
+  const showConfirm = (message, onConfirm) => {
+    setCustomAlert({ message, type: 'confirm', onConfirm });
+  };
+
+  const showPrompt = (message, onConfirm) => {
+    setCustomAlert({ message, type: 'prompt', onConfirm, promptValue: '' });
+  };
+
   useEffect(() => {
     const u = localStorage.getItem('user');
     if (u) setUser(JSON.parse(u));
@@ -128,7 +144,7 @@ const LinearReader = ({ novel }) => {
     setIsFinished(true);
     try {
       await finishNovel(novel.id);
-      alert('¡Has completado la historia!');
+      showAlert('¡Has completado la historia!', 'success');
       navigate(`/dashboard/leer/${novel.id}`, { state: location.state });
     } catch (e) {
       console.error(e);
@@ -197,34 +213,39 @@ const LinearReader = ({ novel }) => {
       setSavesData(res.savesData.saves || {});
       setOverwritePending(null);
     } catch (err) {
-      alert('Error al guardar: ' + err.message);
+      showAlert('Error al guardar: ' + err.message, 'error');
     }
   };
 
-  const handleDeleteSlot = async (slotNum) => {
-    if (!window.confirm('¿Estás seguro de que quieres eliminar esta partida guardada?')) return;
-    try {
-      const res = await deleteGameSlot(currentPage, slotNum);
-      setSavesData(res.savesData.saves || {});
-    } catch (err) {
-      alert('Error al eliminar: ' + err.message);
-    }
+  const handleDeleteSlot = (slotNum) => {
+    showConfirm('¿Estás seguro de que quieres eliminar esta partida guardada?', async () => {
+      setCustomAlert(null);
+      try {
+        const res = await deleteGameSlot(currentPage, slotNum);
+        setSavesData(res.savesData.saves || {});
+      } catch (err) {
+        showAlert('Error al eliminar: ' + err.message, 'error');
+      }
+    });
   };
 
-  const handleReportText = async () => {
-    const reason = window.prompt('¿Por qué reportas este texto? (Obligatorio)');
-    if (reason === null) return;
-    if (reason.trim() === '') return alert('Debes escribir un motivo para reportar.');
-    try {
-      await reportNovel({
-        novel_id: novel.id,
-        text_position: { c: pos.c, p: pos.p, t: pos.t },
-        reason: reason.trim(),
-      });
-      alert('Texto reportado con éxito.');
-    } catch (err) {
-      alert('Error al reportar: ' + err.message);
-    }
+  const handleReportText = () => {
+    showPrompt('¿Por qué reportas este texto? (Obligatorio)', async (reason) => {
+      if (!reason || reason.trim() === '') {
+        return showAlert('Debes escribir un motivo para reportar.', 'error');
+      }
+      setCustomAlert(null);
+      try {
+        await reportNovel({
+          novel_id: novel.id,
+          text_position: { c: pos.c, p: pos.p, t: pos.t },
+          reason: reason.trim(),
+        });
+        showAlert('Texto reportado con éxito.', 'success');
+      } catch (err) {
+        showAlert('Error al reportar: ' + err.message, 'error');
+      }
+    });
   };
 
   const sceneCharacters = useMemo(() => {
@@ -401,6 +422,112 @@ const LinearReader = ({ novel }) => {
               <button type="button" onClick={() => setOverwritePending(null)}>Cancelar</button>
               <button type="button" className="primary" onClick={() => handleSaveSlot(overwritePending, true)}>Sobrescribir</button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE NOTIFICACIÓN / CONFIRMACIÓN / PROMPT CENTRADO */}
+      {customAlert && (
+        <div
+          className="admin-modal-overlay"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+          }}
+          onClick={(e) => { e.stopPropagation(); setCustomAlert(null); }}
+        >
+          <div
+            className="admin-modal"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'var(--color_principal_cinco)',
+              border: '1px solid var(--color_principal_tres)',
+              borderRadius: '12px',
+              padding: '24px 28px',
+              minWidth: '340px',
+              maxWidth: '480px',
+              textAlign: 'center',
+              boxShadow: '0 10px 40px rgba(0,0,0,0.6)',
+            }}
+          >
+            <h3
+              className="admin-modal-title"
+              style={{
+                color: customAlert.type === 'error' ? '#ff8394' : 'var(--color_principal_tres)',
+                marginBottom: '12px',
+              }}
+            >
+              {customAlert.type === 'error'
+                ? 'Error'
+                : customAlert.type === 'confirm'
+                ? 'Confirmar'
+                : customAlert.type === 'prompt'
+                ? 'Reportar'
+                : 'Éxito'}
+            </h3>
+
+            <p style={{ color: 'var(--color_principal_uno)', marginBottom: customAlert.type === 'prompt' ? '12px' : '20px' }}>
+              {customAlert.message}
+            </p>
+
+            {customAlert.type === 'prompt' && (
+              <textarea
+                autoFocus
+                rows={3}
+                value={customAlert.promptValue || ''}
+                onChange={(e) => setCustomAlert(prev => ({ ...prev, promptValue: e.target.value }))}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  background: 'var(--color_principal_cuatro)',
+                  color: 'var(--color_principal_uno)',
+                  border: '1px solid #374151',
+                  marginBottom: '20px',
+                  resize: 'vertical',
+                  fontFamily: 'inherit',
+                }}
+                placeholder="Escribe el motivo aquí..."
+              />
+            )}
+
+            {customAlert.type === 'confirm' || customAlert.type === 'prompt' ? (
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+                <button
+                  className="admin-btn-secondary"
+                  onClick={() => setCustomAlert(null)}
+                  style={{ padding: '10px 24px', borderRadius: '8px' }}
+                >
+                  Cancelar
+                </button>
+                <button
+                  className="admin-btn-primary"
+                  onClick={() => {
+                    if (typeof customAlert.onConfirm === 'function') {
+                      customAlert.onConfirm(customAlert.promptValue || '');
+                    } else {
+                      setCustomAlert(null);
+                    }
+                  }}
+                  style={{ padding: '10px 24px', borderRadius: '8px' }}
+                >
+                  {customAlert.type === 'prompt' ? 'Enviar' : 'Confirmar'}
+                </button>
+              </div>
+            ) : (
+              <button
+                className="admin-btn-primary"
+                onClick={() => setCustomAlert(null)}
+                style={{ padding: '10px 24px', borderRadius: '8px' }}
+              >
+                Aceptar
+              </button>
+            )}
           </div>
         </div>
       )}

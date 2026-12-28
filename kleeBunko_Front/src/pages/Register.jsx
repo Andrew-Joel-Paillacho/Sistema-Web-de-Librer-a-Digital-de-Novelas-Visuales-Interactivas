@@ -41,8 +41,14 @@ const Register = () => {
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+
+  // Notificación personalizada (modal centrado)
+  const [customAlert, setCustomAlert] = useState(null); // { message, type }
+
+  const showAlert = (message, type = "success") => {
+    setCustomAlert({ message, type });
+  };
+
   const [loading, setLoading] = useState(false);
 
   const [form, setForm] = useState({
@@ -86,16 +92,15 @@ const Register = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
-    setSuccess("");
+    setCustomAlert(null);
 
     if (form.password !== form.confirmPassword) {
-      setError("Las contraseñas no coinciden");
+      showAlert("Las contraseñas no coinciden", "error");
       return;
     }
 
     if (!isPasswordValid(form.password)) {
-      setError("La contraseña no cumple los requisitos de seguridad.");
+      showAlert("La contraseña no cumple los requisitos de seguridad.", "error");
       return;
     }
 
@@ -110,10 +115,10 @@ const Register = () => {
         role: form.role,
       });
 
-      setSuccess(data.message || "Registro exitoso. Revisa tu correo.");
+      showAlert(data.message || "Registro exitoso. Revisa tu correo.", "success");
       setTimeout(() => navigate("/login"), 2500);
     } catch (err) {
-      setError(err.message);
+      showAlert(err.message, "error");
     } finally {
       setLoading(false);
     }
@@ -158,7 +163,7 @@ const Register = () => {
                 </div>
                 <div className="register-feature-text">
                   <h4>Biblioteca personal</h4>
-                  <p>Tus historias favoritas, siempre a mano. ontinua donde lo dejaste.</p>
+                  <p>Tus historias favoritas, siempre a mano. Continúa donde lo dejaste.</p>
                 </div>
               </div>
 
@@ -209,9 +214,6 @@ const Register = () => {
           <p className="register-text">
             Únete y empieza a gestionar tu contenido.
           </p>
-
-          {error && <p className="form-error" style={{ color: "red" }}>{error}</p>}
-          {success && <p className="form-success" style={{ color: "green" }}>{success}</p>}
 
           <form onSubmit={handleSubmit} className="register-form">
             <div className="form-group">
@@ -368,6 +370,58 @@ const Register = () => {
           <footer className="register-footer">© 2026 Klee Bunko</footer>
         </div>
       </div>
+
+      {/* MODAL DE NOTIFICACIÓN CENTRADO */}
+      {customAlert && (
+        <div
+          className="admin-modal-overlay"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+          }}
+          onClick={() => setCustomAlert(null)}
+        >
+          <div
+            className="admin-modal"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'var(--color_principal_cinco)',
+              border: '1px solid var(--color_principal_tres)',
+              borderRadius: '12px',
+              padding: '24px 28px',
+              minWidth: '320px',
+              maxWidth: '480px',
+              textAlign: 'center',
+              boxShadow: '0 10px 40px rgba(0,0,0,0.6)',
+            }}
+          >
+            <h3
+              className="admin-modal-title"
+              style={{
+                color: customAlert.type === 'error' ? '#ff8394' : 'var(--color_principal_tres)',
+                marginBottom: '12px',
+              }}
+            >
+              {customAlert.type === 'error' ? 'Error' : 'Éxito'}
+            </h3>
+            <p style={{ color: 'var(--color_principal_uno)', marginBottom: '20px' }}>
+              {customAlert.message}
+            </p>
+            <button
+              className="admin-btn-primary"
+              onClick={() => setCustomAlert(null)}
+              style={{ padding: '10px 24px', borderRadius: '8px' }}
+            >
+              Aceptar
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

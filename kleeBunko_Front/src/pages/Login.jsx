@@ -12,8 +12,13 @@ const Login = () => {
 
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+
+  // Notificación personalizada (modal centrado)
+  const [customAlert, setCustomAlert] = useState(null); // { message, type }
+
+  const showAlert = (message, type = "success") => {
+    setCustomAlert({ message, type });
+  };
 
   const [form, setForm] = useState({
     usuario: "",
@@ -32,17 +37,20 @@ const Login = () => {
     if (hash.includes('error=')) {
       const params = new URLSearchParams(hash.substring(1));
       const errorDesc = params.get('error_description');
-      setError(errorDesc ? decodeURIComponent(errorDesc) : "El enlace de confirmación es inválido o ha expirado.");
+      showAlert(
+        errorDesc ? decodeURIComponent(errorDesc) : "El enlace de confirmación es inválido o ha expirado.",
+        "error"
+      );
       window.history.replaceState(null, '', '/login');
-      return; 
+      return;
     }
 
     // 2. Procesar la sesión de Supabase (si el enlace fue exitoso)
     supabase.auth.getSession().then(({ data: { session }, error }) => {
       if (error) {
-        setError("Error al confirmar: " + error.message);
+        showAlert("Error al confirmar: " + error.message, "error");
       } else if (session) {
-        setSuccess("¡Correo confirmado con éxito! Ya puedes iniciar sesión.");
+        showAlert("¡Correo confirmado con éxito! Ya puedes iniciar sesión.", "success");
         window.history.replaceState(null, '', '/login');
         // Cerramos la sesión de Supabase, usaremos nuestro JWT del backend
         supabase.auth.signOut();
@@ -76,8 +84,7 @@ const Login = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
-    setSuccess("");
+    setCustomAlert(null);
     try {
       setLoading(true);
       const data = await loginUser({
@@ -103,7 +110,7 @@ const Login = () => {
         navigate("/dashboard", { replace: true }); // <-- Lector o Dual va al Inicio
       }
     } catch (err) {
-      setError(err.message);
+      showAlert(err.message, "error");
     } finally {
       setLoading(false);
     }
@@ -176,9 +183,6 @@ const Login = () => {
           <p className="login-text">
             Inicia sesión para continuar gestionando tu contenido.
           </p>
-
-          {error && <p className="form-error" style={{ color: "red" }}>{error}</p>}
-          {success && <p className="form-success" style={{ color: "green", marginBottom: "10px" }}>{success}</p>}
 
           <form onSubmit={handleSubmit} className="login-form">
             <div className="form-group">
@@ -255,6 +259,58 @@ const Login = () => {
           <footer className="login-footer">© 2026 Klee Bunko</footer>
         </div>
       </div>
+
+      {/* MODAL DE NOTIFICACIÓN CENTRADO */}
+      {customAlert && (
+        <div
+          className="admin-modal-overlay"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+          }}
+          onClick={() => setCustomAlert(null)}
+        >
+          <div
+            className="admin-modal"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'var(--color_principal_cinco)',
+              border: '1px solid var(--color_principal_tres)',
+              borderRadius: '12px',
+              padding: '24px 28px',
+              minWidth: '320px',
+              maxWidth: '480px',
+              textAlign: 'center',
+              boxShadow: '0 10px 40px rgba(0,0,0,0.6)',
+            }}
+          >
+            <h3
+              className="admin-modal-title"
+              style={{
+                color: customAlert.type === 'error' ? '#ff8394' : 'var(--color_principal_tres)',
+                marginBottom: '12px',
+              }}
+            >
+              {customAlert.type === 'error' ? 'Error' : 'Éxito'}
+            </h3>
+            <p style={{ color: 'var(--color_principal_uno)', marginBottom: '20px' }}>
+              {customAlert.message}
+            </p>
+            <button
+              className="admin-btn-primary"
+              onClick={() => setCustomAlert(null)}
+              style={{ padding: '10px 24px', borderRadius: '8px' }}
+            >
+              Aceptar
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

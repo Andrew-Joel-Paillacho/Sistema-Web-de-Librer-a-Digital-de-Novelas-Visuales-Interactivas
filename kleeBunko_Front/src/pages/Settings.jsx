@@ -5,7 +5,7 @@ import DashboardFooter from '../components/DashboardFooter';
 import { updateProfileApi, upgradeRoleApi } from './api/auth';
 import { supabase } from '../utils/supabaseClient';
 import PasswordRequirements, { isPasswordValid } from '../components/PasswordRequirements';
-import { updateProfileMedia, getPublicProfile  } from './api/readers';
+import { updateProfileMedia, getPublicProfile } from './api/readers';
 import '../styles/Dashboard.css';
 import '../styles/DashboardHome.css';
 import '../styles/Register.css';
@@ -16,9 +16,18 @@ const Settings = () => {
   const [loadingInfo, setLoadingInfo] = useState(false);
   const [loadingRole, setLoadingRole] = useState(false);
   const [uploadingImg, setUploadingImg] = useState(false);
-  
-  const [msgInfo, setMsgInfo] = useState({ type: '', text: '' });
-  const [msgRole, setMsgRole] = useState({ type: '', text: '' });
+
+  // Notificación / Confirmación personalizada (modal centrado)
+  const [customAlert, setCustomAlert] = useState(null);
+  // { message, type: 'success' | 'error' | 'confirm', onConfirm?: () => void }
+
+  const showAlert = (message, type = 'success') => {
+    setCustomAlert({ message, type });
+  };
+
+  const showConfirm = (message, onConfirm) => {
+    setCustomAlert({ message, type: 'confirm', onConfirm });
+  };
 
   // Estados para portada/avatar separados
   const [profileCoverUrl, setProfileCoverUrl] = useState('');
@@ -61,7 +70,7 @@ const Settings = () => {
         if (p.profile_cover_url) {
           setProfileCoverUrl(p.profile_cover_url);
         }
-      } catch (e) { 
+      } catch (e) {
         console.error("Error cargando la portada:", e);
       }
     })();
@@ -94,11 +103,11 @@ const Settings = () => {
       if (uploadError) throw uploadError;
 
       const { data } = supabase.storage.from('KleeBunko_ProfileImg').getPublicUrl(fileName);
-      
+
       setFormInfo(prev => ({ ...prev, avatar_url: data.publicUrl }));
-      setMsgInfo({ type: 'success', text: 'Imagen lista. Guarda los cambios para aplicarla.' });
+      showAlert('Imagen lista. Guarda los cambios para aplicarla.', 'success');
     } catch (err) {
-      setMsgInfo({ type: 'error', text: 'Error al subir imagen: ' + err.message });
+      showAlert('Error al subir imagen: ' + err.message, 'error');
     } finally {
       setUploadingImg(false);
     }
@@ -106,16 +115,15 @@ const Settings = () => {
 
   const handleInfoSubmit = async (e) => {
     e.preventDefault();
-    if (user.klee_coins < 2) return setMsgInfo({ type: 'error', text: 'Necesitas al menos 2 Klee Coins.' });
-    if (uploadingImg) return setMsgInfo({ type: 'error', text: 'Espera a que la imagen termine de subir.' });
+    if (user.klee_coins < 2) return showAlert('Necesitas al menos 2 Klee Coins.', 'error');
+    if (uploadingImg) return showAlert('Espera a que la imagen termine de subir.', 'error');
 
     setLoadingInfo(true);
-    setMsgInfo({ type: '', text: '' });
 
     try {
       const token = localStorage.getItem('token');
       const payload = { ...formInfo };
-      
+
       // Si el checkbox está activo, enviamos las contraseñas
       if (changePassword) {
         if (!passwords.currentPassword || !passwords.newPassword) {
@@ -132,125 +140,132 @@ const Settings = () => {
       }
 
       const res = await updateProfileApi(token, payload);
-      
-      setMsgInfo({ type: 'success', text: res.message });
+
+      showAlert(res.message, 'success');
       // Esperar 2 segundos y cerrar sesión
       setTimeout(() => {
-        alert("Sesión cerrada. Por favor, inicia sesión de nuevo.");
-        forceLogout();
+        showAlert("Sesión cerrada. Por favor, inicia sesión de nuevo.", 'success');
+        setTimeout(() => forceLogout(), 1000);
       }, 2000);
 
     } catch (err) {
-      setMsgInfo({ type: 'error', text: err.message });
+      showAlert(err.message, 'error');
       setLoadingInfo(false);
     }
   };
 
-  const handleRoleSubmit = async (e) => {
+  const handleRoleSubmit = (e) => {
     e.preventDefault();
-    
-    // Advertencia de cierre de sesión
+
     const confirmMsg = '¿Estás seguro de que deseas actualizar tu rol a Dual? Se descontarán 3 Klee Coins y TU SESIÓN SE CERRARÁ automáticamente para aplicar los cambios.';
-    if (!window.confirm(confirmMsg)) return;
-    
-    if (user.klee_coins < 3) return setMsgRole({ type: 'error', text: 'Necesitas al menos 3 Klee Coins.' });
+    showConfirm(confirmMsg, async () => {
+      setCustomAlert(null);
 
-    setLoadingRole(true);
-    setMsgRole({ type: '', text: '' });
+      if (user.klee_coins < 3) return showAlert('Necesitas al menos 3 Klee Coins.', 'error');
 
-    try {
-      const token = localStorage.getItem('token');
-      const res = await upgradeRoleApi(token, formRole);
-      
-      setMsgRole({ type: 'success', text: res.message });
-      setTimeout(() => {
-        alert("¡Felicidades! Ahora eres Dual. Inicia sesión de nuevo.");
-        forceLogout();
-      }, 2000);
+      setLoadingRole(true);
 
-    } catch (err) {
-      setMsgRole({ type: 'error', text: err.message });
-      setLoadingRole(false);
-    }
+      try {
+        const token = localStorage.getItem('token');
+        const res = await upgradeRoleApi(token, formRole);
+
+        showAlert(res.message, 'success');
+        setTimeout(() => {
+          showAlert("¡Felicidades! Ahora eres Dual. Inicia sesión de nuevo.", 'success');
+          setTimeout(() => forceLogout(), 1000);
+        }, 2000);
+
+      } catch (err) {
+        showAlert(err.message, 'error');
+        setLoadingRole(false);
+      }
+    });
   };
 
   const handleCoverUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!window.confirm('¿Cambiar portada por 1 Klee Coin?')) { e.target.value = ''; return; }
-    
-    try {
-      setUploadingCover(true);
-      if (!file.type.startsWith('image/')) throw new Error('Debe ser una imagen.');
 
-      const fileExt = file.name.split('.').pop();
-      const fileName = `cover-${user.id}-${Math.random()}.${fileExt}`;
-      
-      // 1. Subir a Storage
-      const { error: upErr } = await supabase.storage
-        .from('KleeBunko_ProfileImg').upload(fileName, file, { upsert: true });
-      if (upErr) throw upErr;
+    showConfirm('¿Cambiar portada por 1 Klee Coin?', async () => {
+      setCustomAlert(null);
 
-      // 2. Obtener URL pública
-      const { data } = supabase.storage.from('KleeBunko_ProfileImg').getPublicUrl(fileName);
-      
-      // 3. Mandar al Backend
-      const res = await updateProfileMedia('cover', data.publicUrl);
+      try {
+        setUploadingCover(true);
+        if (!file.type.startsWith('image/')) throw new Error('Debe ser una imagen.');
 
-      // 👇 4. ACTUALIZAR LOS ESTADOS LOCALES
-      setProfileCoverUrl(data.publicUrl); // Esto hace que la foto aparezca de inmediato
-      setUser(prev => ({ ...prev, klee_coins: res.klee_coins })); // Actualiza las monedas en pantalla
-      
-      // 5. Actualizar LocalStorage para que las monedas se mantengan
-      const stored = JSON.parse(localStorage.getItem('user') || '{}');
-      localStorage.setItem('user', JSON.stringify({ 
-        ...stored, 
-        klee_coins: res.klee_coins 
-      }));
+        const fileExt = file.name.split('.').pop();
+        const fileName = `cover-${user.id}-${Math.random()}.${fileExt}`;
 
-      alert('Portada actualizada exitosamente.');
-    } catch (err) {
-      alert('Error: ' + err.message);
-    } finally {
-      setUploadingCover(false);
-      e.target.value = '';
-    }
+        // 1. Subir a Storage
+        const { error: upErr } = await supabase.storage
+          .from('KleeBunko_ProfileImg').upload(fileName, file, { upsert: true });
+        if (upErr) throw upErr;
+
+        // 2. Obtener URL pública
+        const { data } = supabase.storage.from('KleeBunko_ProfileImg').getPublicUrl(fileName);
+
+        // 3. Mandar al Backend
+        const res = await updateProfileMedia('cover', data.publicUrl);
+
+        // 👇 4. ACTUALIZAR LOS ESTADOS LOCALES
+        setProfileCoverUrl(data.publicUrl);
+        setUser(prev => ({ ...prev, klee_coins: res.klee_coins }));
+
+        // 5. Actualizar LocalStorage
+        const stored = JSON.parse(localStorage.getItem('user') || '{}');
+        localStorage.setItem('user', JSON.stringify({
+          ...stored,
+          klee_coins: res.klee_coins
+        }));
+
+        showAlert('Portada actualizada exitosamente.', 'success');
+      } catch (err) {
+        showAlert('Error: ' + err.message, 'error');
+      } finally {
+        setUploadingCover(false);
+        e.target.value = '';
+      }
+    });
   };
 
   const handleAvatarUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!window.confirm('¿Cambiar avatar por 1 Klee Coin?')) { e.target.value = ''; return; }
-    try {
-      setUploadingAvatar(true);
-      if (!file.type.startsWith('image/')) throw new Error('Debe ser una imagen.');
 
-      const fileExt = file.name.split('.').pop();
-      const fileName = `avatar-${user.id}-${Math.random()}.${fileExt}`;
-      const { error: upErr } = await supabase.storage
-        .from('KleeBunko_ProfileImg').upload(fileName, file, { upsert: true });
-      if (upErr) throw upErr;
+    showConfirm('¿Cambiar avatar por 1 Klee Coin?', async () => {
+      setCustomAlert(null);
 
-      const { data } = supabase.storage.from('KleeBunko_ProfileImg').getPublicUrl(fileName);
-      const res = await updateProfileMedia('avatar', data.publicUrl);
+      try {
+        setUploadingAvatar(true);
+        if (!file.type.startsWith('image/')) throw new Error('Debe ser una imagen.');
 
-      setFormInfo(prev => ({ ...prev, avatar_url: data.publicUrl }));
-      setUser(prev => ({ ...prev, klee_coins: res.klee_coins, avatar_url: data.publicUrl }));
-      const stored = JSON.parse(localStorage.getItem('user') || '{}');
-      localStorage.setItem('user', JSON.stringify({ ...stored, klee_coins: res.klee_coins, avatar_url: data.publicUrl }));
-      alert('Avatar actualizado.');
-    } catch (err) {
-      alert('Error: ' + err.message);
-    } finally {
-      setUploadingAvatar(false);
-      e.target.value = '';
-    }
+        const fileExt = file.name.split('.').pop();
+        const fileName = `avatar-${user.id}-${Math.random()}.${fileExt}`;
+        const { error: upErr } = await supabase.storage
+          .from('KleeBunko_ProfileImg').upload(fileName, file, { upsert: true });
+        if (upErr) throw upErr;
+
+        const { data } = supabase.storage.from('KleeBunko_ProfileImg').getPublicUrl(fileName);
+        const res = await updateProfileMedia('avatar', data.publicUrl);
+
+        setFormInfo(prev => ({ ...prev, avatar_url: data.publicUrl }));
+        setUser(prev => ({ ...prev, klee_coins: res.klee_coins, avatar_url: data.publicUrl }));
+        const stored = JSON.parse(localStorage.getItem('user') || '{}');
+        localStorage.setItem('user', JSON.stringify({ ...stored, klee_coins: res.klee_coins, avatar_url: data.publicUrl }));
+        showAlert('Avatar actualizado.', 'success');
+      } catch (err) {
+        showAlert('Error: ' + err.message, 'error');
+      } finally {
+        setUploadingAvatar(false);
+        e.target.value = '';
+      }
+    });
   };
 
   return (
     <div className="dashboard-container">
       <DashboardHeader mode="reader" />
-      
+
       <main className="dashboard-home" style={{ margin: '0 auto', padding: '24px 40px' }}>
         <h1 style={{ color: 'var(--color_principal_uno)', marginBottom: '10px' }}>Ajustes de Cuenta</h1>
         <p style={{ color: '#9aa3af', marginBottom: '40px' }}>
@@ -264,47 +279,45 @@ const Settings = () => {
           {/* Portada */}
           <div className="form-group" style={{ marginBottom: '20px' }}>
             <label style={{ color: 'var(--color_principal_uno)' }}>Portada de perfil (1 🪙)</label>
-            <div style={{ 
-              marginTop: 10, 
-              position: 'relative', 
-              height: 140, 
-              borderRadius: 10, 
-              overflow: 'hidden', 
-              background: 'var(--color_principal_cuatro)', 
+            <div style={{
+              marginTop: 10,
+              position: 'relative',
+              height: 140,
+              borderRadius: 10,
+              overflow: 'hidden',
+              background: 'var(--color_principal_cuatro)',
               border: '1px solid #263041',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center'
             }}>
-              
-              {/* Si hay URL, muestra la imagen. Si no, muestra un texto de fondo */}
               {profileCoverUrl ? (
                 <img src={profileCoverUrl} alt="Portada" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               ) : (
                 <span style={{ color: '#9aa3af', fontSize: '0.9rem' }}>Sin portada</span>
               )}
 
-              <label htmlFor="cover-upload" style={{ 
-                position: 'absolute', 
-                bottom: 10, 
-                right: 10, 
-                background: 'var(--color_principal_tres)', 
-                color: 'var(--color_principal_cuatro)', 
-                padding: '6px 14px', 
-                borderRadius: 6, 
-                cursor: uploadingCover ? 'wait' : 'pointer', 
-                fontWeight: 'bold', 
-                fontSize: '0.8rem' 
+              <label htmlFor="cover-upload" style={{
+                position: 'absolute',
+                bottom: 10,
+                right: 10,
+                background: 'var(--color_principal_tres)',
+                color: 'var(--color_principal_cuatro)',
+                padding: '6px 14px',
+                borderRadius: 6,
+                cursor: uploadingCover ? 'wait' : 'pointer',
+                fontWeight: 'bold',
+                fontSize: '0.8rem'
               }}>
                 {uploadingCover ? 'Subiendo…' : 'Cambiar portada'}
               </label>
-              <input 
-                type="file" 
-                id="cover-upload" 
-                accept="image/*" 
-                style={{ display: 'none' }} 
-                onChange={handleCoverUpload} 
-                disabled={uploadingCover} 
+              <input
+                type="file"
+                id="cover-upload"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={handleCoverUpload}
+                disabled={uploadingCover}
               />
             </div>
           </div>
@@ -331,12 +344,6 @@ const Settings = () => {
         {/* SECCIÓN 1: Información */}
         <section style={{ background: 'var(--color_principal_cinco)', padding: '24px', borderRadius: '12px', marginBottom: '30px', border: '1px solid #263041' }}>
           <h2 style={{ color: 'var(--color_principal_uno)', fontSize: '1.2rem', marginBottom: '16px' }}>Actualizar Información</h2>
-          
-          {msgInfo.text && (
-            <div style={{ padding: '10px', marginBottom: '15px', borderRadius: '6px', color: msgInfo.type === 'error' ? '#ef4444' : '#10b981', background: msgInfo.type === 'error' ? 'rgba(239,68,68,0.1)' : 'rgba(16,185,129,0.1)' }}>
-              {msgInfo.text}
-            </div>
-          )}
 
           <form onSubmit={handleInfoSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
 
@@ -351,10 +358,10 @@ const Settings = () => {
 
             {/* CHECKBOX DE CONTRASEÑA */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px' }}>
-              <input 
-                type="checkbox" 
+              <input
+                type="checkbox"
                 id="changePassCheck"
-                checked={changePassword} 
+                checked={changePassword}
                 onChange={(e) => {
                   setChangePassword(e.target.checked);
                   if (!e.target.checked) {
@@ -476,7 +483,6 @@ const Settings = () => {
                     </button>
                   </div>
 
-                  {/* Feedback en tiempo real de coincidencia */}
                   {passwords.confirmNewPassword && (
                     <p style={{
                       marginTop: '6px',
@@ -491,7 +497,7 @@ const Settings = () => {
                 </div>
               </div>
             )}
-            
+
             <button
               type="submit"
               className="btn-login"
@@ -516,12 +522,6 @@ const Settings = () => {
               Conviértete en Dual para leer y crear historias con la misma cuenta. Cuesta 2 Klee Coins.
             </p>
 
-            {msgRole.text && (
-              <div style={{ padding: '10px', marginBottom: '15px', borderRadius: '6px', color: msgRole.type === 'error' ? '#ef4444' : '#10b981', background: msgRole.type === 'error' ? 'rgba(239,68,68,0.1)' : 'rgba(16,185,129,0.1)' }}>
-                {msgRole.text}
-              </div>
-            )}
-
             <form onSubmit={handleRoleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div className="form-group">
                 <label style={{ color: 'var(--color_principal_uno)' }}>Confirma tu Correo</label>
@@ -531,7 +531,7 @@ const Settings = () => {
                 <label style={{ color: 'var(--color_principal_uno)' }}>Confirma tu Contraseña</label>
                 <input type="password" value={formRole.password} onChange={(e) => setFormRole({...formRole, password: e.target.value})} required />
               </div>
-              
+
               <button type="submit" style={{ padding: '12px', background: 'var(--color_principal_tres)', color: 'var(--color_principal_cuatro)', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', opacity: user.klee_coins < 2 ? 0.5 : 1 }} disabled={loadingRole || user.klee_coins < 2}>
                 {loadingRole ? 'Actualizando...' : 'Actualizar Rol (Costo: 2 🪙)'}
               </button>
@@ -539,9 +539,82 @@ const Settings = () => {
           </section>
         )}
       </main>
-      
+
       <DashboardFooter />
 
+      {/* MODAL DE NOTIFICACIÓN / CONFIRMACIÓN CENTRADO */}
+      {customAlert && (
+        <div
+          className="admin-modal-overlay"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+          }}
+          onClick={() => setCustomAlert(null)}
+        >
+          <div
+            className="admin-modal"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'var(--color_principal_cinco)',
+              border: '1px solid var(--color_principal_tres)',
+              borderRadius: '12px',
+              padding: '24px 28px',
+              minWidth: '320px',
+              maxWidth: '480px',
+              textAlign: 'center',
+              boxShadow: '0 10px 40px rgba(0,0,0,0.6)',
+            }}
+          >
+            <h3
+              className="admin-modal-title"
+              style={{
+                color: customAlert.type === 'error' ? '#ff8394' : 'var(--color_principal_tres)',
+                marginBottom: '12px',
+              }}
+            >
+              {customAlert.type === 'error' ? 'Error' : customAlert.type === 'confirm' ? 'Confirmar' : 'Éxito'}
+            </h3>
+            <p style={{ color: 'var(--color_principal_uno)', marginBottom: '20px' }}>
+              {customAlert.message}
+            </p>
+
+            {customAlert.type === 'confirm' ? (
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+                <button
+                  className="admin-btn-secondary"
+                  onClick={() => setCustomAlert(null)}
+                  style={{ padding: '10px 24px', borderRadius: '8px' }}
+                >
+                  Cancelar
+                </button>
+                <button
+                  className="admin-btn-primary"
+                  onClick={() => {
+                    if (typeof customAlert.onConfirm === 'function') customAlert.onConfirm();
+                  }}
+                  style={{ padding: '10px 24px', borderRadius: '8px' }}
+                >
+                  Confirmar
+                </button>
+              </div>
+            ) : (
+              <button
+                className="admin-btn-primary"
+                onClick={() => setCustomAlert(null)}
+                style={{ padding: '10px 24px', borderRadius: '8px' }}
+              >
+                Aceptar
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

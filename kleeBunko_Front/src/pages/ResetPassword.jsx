@@ -15,9 +15,14 @@ const ResetPassword = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
   const [isValidSession, setIsValidSession] = useState(false);
+
+  // Notificación personalizada (modal centrado)
+  const [customAlert, setCustomAlert] = useState(null); // { message, type }
+
+  const showAlert = (message, type = "success") => {
+    setCustomAlert({ message, type });
+  };
 
   useEffect(() => {
     supabase.auth.onAuthStateChange((event, session) => {
@@ -33,14 +38,13 @@ const ResetPassword = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
-    setSuccess("");
+    setCustomAlert(null);
 
     if (password !== confirmPassword) {
-      return setError("Las contraseñas no coinciden.");
+      return showAlert("Las contraseñas no coinciden.", "error");
     }
     if (!isPasswordValid(password)) {
-      return setError("La contraseña no cumple los requisitos de seguridad.");
+      return showAlert("La contraseña no cumple los requisitos de seguridad.", "error");
     }
 
     setLoading(true);
@@ -50,7 +54,7 @@ const ResetPassword = () => {
 
       if (error) throw error;
 
-      setSuccess("¡Contraseña actualizada con éxito! Redirigiendo al login...");
+      showAlert("¡Contraseña actualizada con éxito! Redirigiendo al login...", "success");
       
       setTimeout(async () => {
         await supabase.auth.signOut();
@@ -58,7 +62,7 @@ const ResetPassword = () => {
       }, 2000);
 
     } catch (err) {
-      setError(err.message || "Error al actualizar la contraseña. El enlace puede haber expirado.");
+      showAlert(err.message || "Error al actualizar la contraseña. El enlace puede haber expirado.", "error");
     } finally {
       setLoading(false);
     }
@@ -96,9 +100,6 @@ const ResetPassword = () => {
           <p className="login-text">
             Ingresa tu nueva contraseña para recuperar el acceso a tu cuenta.
           </p>
-
-          {error && <p className="form-error" style={{ color: "red" }}>{error}</p>}
-          {success && <p className="form-success" style={{ color: "green", marginBottom: "10px" }}>{success}</p>}
 
           <form onSubmit={handleSubmit} className="login-form">
             
@@ -169,12 +170,64 @@ const ResetPassword = () => {
               </div>
             </div>
 
-            <button type="submit" className="btn-login" disabled={loading || !!success}>
+            <button type="submit" className="btn-login" disabled={loading || !!customAlert}>
               {loading ? "Actualizando..." : "Cambiar contraseña"}
             </button>
           </form>
         </div>
       </div>
+
+      {/* MODAL DE NOTIFICACIÓN CENTRADO */}
+      {customAlert && (
+        <div
+          className="admin-modal-overlay"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+          }}
+          onClick={() => setCustomAlert(null)}
+        >
+          <div
+            className="admin-modal"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'var(--color_principal_cinco)',
+              border: '1px solid var(--color_principal_tres)',
+              borderRadius: '12px',
+              padding: '24px 28px',
+              minWidth: '320px',
+              maxWidth: '480px',
+              textAlign: 'center',
+              boxShadow: '0 10px 40px rgba(0,0,0,0.6)',
+            }}
+          >
+            <h3
+              className="admin-modal-title"
+              style={{
+                color: customAlert.type === 'error' ? '#ff8394' : 'var(--color_principal_tres)',
+                marginBottom: '12px',
+              }}
+            >
+              {customAlert.type === 'error' ? 'Error' : 'Éxito'}
+            </h3>
+            <p style={{ color: 'var(--color_principal_uno)', marginBottom: '20px' }}>
+              {customAlert.message}
+            </p>
+            <button
+              className="admin-btn-primary"
+              onClick={() => setCustomAlert(null)}
+              style={{ padding: '10px 24px', borderRadius: '8px' }}
+            >
+              Aceptar
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
